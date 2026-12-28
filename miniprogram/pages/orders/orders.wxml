@@ -1,0 +1,37 @@
+<view class="page-wrap">
+  <scroll-view scroll-x class="chips">
+    <view class="chip {{activeTab === item.key ? 'active' : ''}}" wx:for="{{tabs}}" wx:key="key" data-value="{{item.key}}" bindtap="switchTab">{{item.text}} {{item.count}}</view>
+  </scroll-view>
+
+  <view class="card order-card" wx:for="{{list}}" wx:key="id" bindtap="goDetail" data-id="{{item.id}}">
+    <view class="between">
+      <text class="muted">订单 {{item.id}}</text>
+      <text class="status-pill {{item.statusClass}}">{{item.statusLabel}}</text>
+    </view>
+    <view class="row gap12" style="margin:24rpx 0 20rpx">
+      <view class="avatar" style="width:80rpx;height:80rpx;font-size:32rpx;background:{{item.companionColor}}">{{item.companionAvatar}}</view>
+      <view style="flex:1">
+        <view class="strong" style="font-size:30rpx">{{item.serviceName}} · {{item.companionName}}</view>
+        <view class="muted" style="margin-top:6rpx">{{item.hospital}} {{item.department}}</view>
+        <view class="muted" style="margin-top:4rpx">{{item.date}} {{item.slot}}</view>
+      </view>
+    </view>
+    <view class="between foot-row">
+      <view>
+        <text class="muted">就诊人：</text><text class="strong" style="font-size:24rpx">{{item.patientName}}</text>
+        <view class="price" style="margin-top:6rpx"><text class="price-small">¥</text>{{item.price}}</view>
+      </view>
+      <view class="row gap8">
+        <button wx:if="{{item.status === 'pending'}}" class="btn sm warn" catchtap="confirmCancel" data-id="{{item.id}}">取消</button>
+        <button wx:if="{{item.status === 'pending'}}" class="btn sm" catchtap="advance" data-id="{{item.id}}">开始服务</button>
+        <button wx:if="{{item.status === 'active'}}" class="btn sm" catchtap="advance" data-id="{{item.id}}">确认完成</button>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{list.length === 0}}" class="empty-box">
+    <text style="font-size:60rpx;display:block;margin-bottom:16rpx">📋</text>
+    暂无相关订单
+    <view style="margin-top:24rpx"><button class="btn sm ghost" bindtap="goCompanions">去找陪诊师</button></view>
+  </view>
+</view>

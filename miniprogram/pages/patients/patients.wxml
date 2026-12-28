@@ -1,0 +1,85 @@
+<view class="page-wrap">
+  <view class="section-head">
+    <text class="section-title">就诊人档案</text>
+    <button class="more" bindtap="openAddPatient">+ 新增就诊人</button>
+  </view>
+
+  <view class="card patient-card" wx:for="{{patients}}" wx:key="id">
+    <view class="row gap12">
+      <view class="avatar" style="width:80rpx;height:80rpx;font-size:32rpx;background:#0d9488">{{item.firstChar}}</view>
+      <view>
+        <view class="strong" style="font-size:30rpx">{{item.name}} <text class="tag">{{item.relation}}</text></view>
+        <view class="muted" style="margin-top:6rpx">{{item.gender}} · {{item.age}}岁 · {{item.phone || '未填手机'}}</view>
+      </view>
+    </view>
+    <view class="divider"></view>
+    <view class="muted">既往病史：{{item.history}}</view>
+    <view class="muted" style="margin-top:6rpx">药物过敏：{{item.allergy}}</view>
+  </view>
+
+  <view class="section-head">
+    <text class="section-title">病历与检查资料</text>
+    <button class="more" bindtap="openAddReport">+ 记录资料</button>
+  </view>
+
+  <view class="card report-card" wx:for="{{reports}}" wx:key="id">
+    <view class="between">
+      <text class="strong" style="font-size:28rpx">{{item.title}}</text>
+      <text class="muted">{{item.date}}</text>
+    </view>
+    <view class="muted" style="margin-top:10rpx">{{item.patient}} · {{item.hospital}}</view>
+    <view wx:if="{{item.note}}" class="muted" style="color:#4b6468;margin-top:10rpx;line-height:1.6">{{item.note}}</view>
+  </view>
+
+  <view class="modal-mask" wx:if="{{showAddPatient}}" bindtap="closeModal">
+    <view class="modal-box" catchtap="noop">
+      <view class="strong" style="font-size:32rpx">新增就诊人</view>
+      <label class="form-label">姓名 <text class="req">*</text></label>
+      <input class="input" placeholder="请输入姓名" value="{{pForm.name}}" data-form="pForm" data-field="name" bindinput="onInput" />
+      <view class="row gap12">
+        <view style="flex:1">
+          <label class="form-label">性别</label>
+          <picker range="{{genders}}" value="{{pForm.genderIndex}}" data-form="pForm" data-field="gender" bindchange="onPicker">
+            <view class="picker-box"><text>{{pForm.gender}}</text><text class="muted">▾</text></view>
+          </picker>
+        </view>
+        <view style="flex:1">
+          <label class="form-label">年龄</label>
+          <input class="input" type="number" placeholder="年龄" value="{{pForm.age}}" data-form="pForm" data-field="age" bindinput="onInput" />
+        </view>
+      </view>
+      <label class="form-label">与本人关系</label>
+      <input class="input" value="{{pForm.relation}}" data-form="pForm" data-field="relation" bindinput="onInput" />
+      <label class="form-label">既往病史</label>
+      <input class="input" value="{{pForm.history}}" data-form="pForm" data-field="history" bindinput="onInput" />
+      <label class="form-label">药物过敏</label>
+      <input class="input" value="{{pForm.allergy}}" data-form="pForm" data-field="allergy" bindinput="onInput" />
+      <view class="row gap12" style="margin-top:32rpx">
+        <button class="btn line" style="flex:1" bindtap="closeModal">取消</button>
+        <button class="btn gradient" style="flex:1" bindtap="savePatient">保存</button>
+      </view>
+    </view>
+  </view>
+
+  <view class="modal-mask" wx:if="{{showAddReport}}" bindtap="closeModal">
+    <view class="modal-box" catchtap="noop">
+      <view class="strong" style="font-size:32rpx">记录就诊资料</view>
+      <label class="form-label">资料标题 <text class="req">*</text></label>
+      <input class="input" placeholder="如：门诊病历 / 血常规报告" value="{{rForm.title}}" data-form="rForm" data-field="title" bindinput="onInput" />
+      <label class="form-label">就诊人</label>
+      <picker range="{{patientNames}}" value="{{rForm.patientIndex}}" data-form="rForm" data-field="patient" bindchange="onPicker">
+        <view class="picker-box"><text>{{rForm.patient}}</text><text class="muted">▾</text></view>
+      </picker>
+      <label class="form-label">医院</label>
+      <picker range="{{hospitals}}" value="{{rForm.hospitalIndex}}" data-form="rForm" data-field="hospital" bindchange="onPicker">
+        <view class="picker-box"><text>{{rForm.hospital}}</text><text class="muted">▾</text></view>
+      </picker>
+      <label class="form-label">医嘱 / 备注</label>
+      <textarea class="textarea" placeholder="记录关键医嘱或指标" value="{{rForm.note}}" data-form="rForm" data-field="note" bindinput="onInput" />
+      <view class="row gap12" style="margin-top:32rpx">
+        <button class="btn line" style="flex:1" bindtap="closeModal">取消</button>
+        <button class="btn gradient" style="flex:1" bindtap="saveReport">保存</button>
+      </view>
+    </view>
+  </view>
+</view>

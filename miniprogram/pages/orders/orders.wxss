@@ -1,0 +1,5 @@
+.order-card { margin-top: 24rpx; }
+.foot-row {
+  border-top: 1rpx dashed #e6eeee;
+  padding-top: 20rpx;
+}

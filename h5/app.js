@@ -1,0 +1,785 @@
+(function () {
+  const D = window.PZData;
+  const S = window.PZStore;
+  const content = document.getElementById('content');
+  const appbar = document.getElementById('appbar');
+  const tabbar = document.getElementById('tabbar');
+  const toastEl = document.getElementById('toast');
+  const modalEl = document.getElementById('modal');
+
+  const ICON = {
+    back: '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+    bell: '<svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+    home: '<svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg>',
+    companion: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2"/><path d="M18 9v6M15 12h6"/></svg>',
+    order: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>',
+    profile: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v2"/></svg>',
+    search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    file: '<svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4M9 12h6M9 16h4"/></svg>',
+    bed: '<svg viewBox="0 0 24 24"><path d="M3 18V7M3 13h18v5M21 18v-6a3 3 0 0 0-3-3H3"/><circle cx="7" cy="10" r="1.5"/></svg>',
+    med: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M12 10v7M8.5 13.5h7"/></svg>',
+    heart: '<svg viewBox="0 0 24 24"><path d="M20.8 8.6c0 4.5-8.8 10.3-8.8 10.3S3.2 13.1 3.2 8.6a4.6 4.6 0 0 1 8.8-1.9 4.6 4.6 0 0 1 8.8 1.9Z"/></svg>',
+    pin: '<svg viewBox="0 0 24 24" width="13" height="13"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" fill="currentColor" stroke="none"/><circle cx="12" cy="10" r="2.5" fill="#fff" stroke="none"/></svg>',
+    arrow: '<span class="arrow">›</span>',
+  };
+
+  const state = {
+    route: 'home',
+    params: {},
+    filter: { dept: '全部', service: '全部', keyword: '', favoritesOnly: false, sort: 'recommend' },
+    ordersTab: 'all',
+    booking: null,
+    regTab: 'form',
+    registration: null,
+    regFrom: 'profile',
+  };
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+
+  function showModal(html) {
+    modalEl.innerHTML = '<div class="modal-box">' + html + '</div>';
+    modalEl.hidden = false;
+  }
+  function hideModal() { modalEl.hidden = true; modalEl.innerHTML = ''; }
+
+  function go(route, params) {
+    state.route = route;
+    state.params = params || {};
+    if (route === 'booking') initBooking(state.params);
+    if (route === 'companion-register') initRegistration(state.params);
+    render();
+    content.scrollTop = 0;
+  }
+
+  const TABS = [
+    { key: 'home', text: '首页', icon: ICON.home },
+    { key: 'companions', text: '找陪诊', icon: ICON.companion },
+    { key: 'orders', text: '订单', icon: ICON.order },
+    { key: 'profile', text: '我的', icon: ICON.profile },
+  ];
+  const TAB_ROUTES = ['home', 'companions', 'orders', 'profile'];
+
+  function renderAppbar() {
+    const r = state.route;
+    let left = '', title = '', right = '';
+    if (r === 'home') {
+      left = '<div class="bar-left"><b style="font-size:16px;color:var(--ink)">安心陪诊</b><span class="loc">' + ICON.pin + '上海</span></div>';
+      right = '<button class="icon-btn" data-action="notice" aria-label="消息">' + ICON.bell + '</button>';
+    } else if (TAB_ROUTES.indexOf(r) >= 0) {
+      title = { companions: '找陪诊师', orders: '我的订单', profile: '个人中心' }[r];
+      if (r === 'profile') right = '<button class="icon-btn" data-action="edit-profile" aria-label="设置">✎</button>';
+    } else {
+      left = '<button class="icon-btn" data-action="back" aria-label="返回">' + ICON.back + '</button>';
+      title = {
+        'companion-detail': '陪诊师详情', booking: '预约陪诊',
+        'order-detail': '服务详情', patients: '就诊档案',
+        'companion-register': '陪诊师入驻',
+      }[r] || '安心陪诊';
+    }
+    appbar.innerHTML = '<div class="bar-left">' + left + '</div><div class="bar-title">' + title + '</div><div class="bar-right">' + right + '</div>';
+  }
+
+  function renderTabbar() {
+    const active = TAB_ROUTES.indexOf(state.route) >= 0 ? state.route : '';
+    tabbar.innerHTML = TABS.map(t =>
+      '<button class="tab-item ' + (active === t.key ? 'active' : '') + '" data-action="tab" data-tab="' + t.key + '">' + t.icon + '<span>' + t.text + '</span></button>'
+    ).join('');
+  }
+
+  /* ---------- helpers ---------- */
+  function allCompanions() { return S.getCompanions().data || []; }
+  function companionById(id) { return allCompanions().find(c => c.id === id); }
+  function statusText(s) { return { pending: '待服务', active: '服务中', done: '已完成', cancelled: '已取消' }[s] || s; }
+  function statusClass(s) { return 'status-' + (s || 'pending'); }
+  function star(n) { return '★ ' + n.toFixed(1); }
+
+  function compCard(c, favorites) {
+    const fav = favorites.indexOf(c.id) >= 0;
+    return '<div class="card comp-card mt12" data-action="comp-detail" data-id="' + c.id + '">' +
+      '<div class="between">' +
+        '<div class="row gap12">' +
+          '<div class="avatar" style="background:' + c.color + '">' + esc(c.avatar) + '</div>' +
+          '<div><div class="strong" style="font-size:15px">' + esc(c.name) + ' <span class="tag" style="margin-left:4px">' + c.years + '年经验</span></div>' +
+          '<div class="muted" style="margin-top:3px">' + esc(c.title) + '</div></div>' +
+        '</div>' +
+        '<button class="fav-btn ' + (fav ? 'on' : '') + '" data-action="fav" data-id="' + c.id + '" aria-label="收藏">' + ICON.heart + '</button>' +
+      '</div>' +
+      '<div class="tags">' + c.tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</div>' +
+      '<div class="between">' +
+        '<div class="comp-meta"><span class="stars">' + star(c.rating) + '</span><span>已服务 ' + c.visits + ' 次</span></div>' +
+        '<div class="price"><small>¥</small>' + c.price + '<small> 起</small></div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function orderCard(o) {
+    let actions = '<button class="btn sm line" data-action="order-detail" data-id="' + o.id + '">查看详情</button>';
+    if (o.status === 'pending') {
+      actions = '<button class="btn sm warn" data-action="cancel-order" data-id="' + o.id + '">取消</button>' +
+                '<button class="btn sm" data-action="advance-order" data-id="' + o.id + '">模拟开始服务</button>';
+    } else if (o.status === 'active') {
+      actions = '<button class="btn sm" data-action="advance-order" data-id="' + o.id + '">确认服务完成</button>';
+    }
+    return '<div class="card order-card mt12" data-action="order-detail" data-id="' + o.id + '">' +
+      '<div class="order-top"><span>订单号 ' + esc(o.id) + '</span><span class="status-pill ' + statusClass(o.status) + '">' + statusText(o.status) + '</span></div>' +
+      '<div class="order-body">' +
+        '<div class="avatar" style="background:' + esc(o.companionColor) + ';width:40px;height:40px;font-size:16px">' + esc(o.companionAvatar) + '</div>' +
+        '<div style="flex:1"><div class="order-title">' + esc(o.serviceName) + ' · ' + esc(o.companionName) + '</div>' +
+        '<div class="order-sub">' + esc(o.hospital) + ' ' + esc(o.department) + '</div>' +
+        '<div class="order-sub">' + esc(o.date) + ' · ' + esc(o.slot) + '</div></div>' +
+      '</div>' +
+      '<div class="order-foot"><div><span class="muted">就诊人：</span><b>' + esc(o.patientName) + '</b>' +
+        '<div style="margin-top:3px" class="price"><small>¥</small>' + o.price + '</div></div>' +
+        '<div class="row gap8">' + actions + '</div></div>' +
+    '</div>';
+  }
+
+  /* ---------- pages ---------- */
+  function renderHome() {
+    const orders = S.getOrders().data || [];
+    const next = orders.filter(o => o.status === 'pending' || o.status === 'active').sort((a, b) => a.date.localeCompare(b.date))[0];
+    const fav = S.getFavorites();
+    const picks = allCompanions().slice(0, 3);
+
+    const quick = [
+      { key: 'half_day', name: '全程陪诊', icon: ICON.clock, cls: '' },
+      { key: 'report', name: '代取报告', icon: ICON.file, cls: 'blue' },
+      { key: 'admit', name: '代办入院', icon: ICON.bed, cls: 'warm' },
+      { key: 'medicine', name: '送药上门', icon: ICON.med, cls: 'purple' },
+    ];
+
+    return '' +
+      '<div class="hero">' +
+        '<div class="hero-kicker">专业就医陪伴 · 让家人放心</div>' +
+        '<h1>有人陪同，<br/>就医更安心</h1>' +
+        '<p>三甲经验的陪诊师，陪同挂号、排队、检查、取药与记录医嘱</p>' +
+        '<button class="hero-cta" data-action="book-quick">立即预约陪诊 →</button>' +
+        '<div class="hero-stats"><div><b>1500+</b>服务人次</div><div><b>4.9★</b>用户评分</div><div><b>5 家</b>覆盖医院</div></div>' +
+      '</div>' +
+      '<div class="quick-grid">' + quick.map(q =>
+        '<button class="quick-item" data-action="book-quick" data-service="' + q.key + '">' +
+          '<span class="quick-icon ' + q.cls + '">' + q.icon + '</span><span>' + q.name + '</span>' +
+        '</button>').join('') + '</div>' +
+      (next ? '<div class="section-head"><h2>即将到来的服务</h2><button class="more" data-action="tab" data-tab="orders">全部订单 ›</button></div>' + orderCard(next) : '') +
+      '<div class="section-head"><h2>甄选陪诊师</h2><button class="more" data-action="tab" data-tab="companions">查看更多 ›</button></div>' +
+      picks.map(c => compCard(c, fav)).join('') +
+      '<div class="section-head"><h2>服务保障</h2></div>' +
+      '<div class="card row gap12" style="justify-content:space-between;text-align:center;padding:16px 8px">' +
+        '<div style="flex:1"><div style="font-size:18px">🛡️</div><div class="strong" style="font-size:12px;margin-top:4px">实名认证</div><div class="muted">背景核验</div></div>' +
+        '<div style="flex:1"><div style="font-size:18px">📋</div><div class="strong" style="font-size:12px;margin-top:4px">医嘱记录</div><div class="muted">报告回传</div></div>' +
+        '<div style="flex:1"><div style="font-size:18px">💬</div><div class="strong" style="font-size:12px;margin-top:4px">全程可联</div><div class="muted">进度同步</div></div>' +
+      '</div>' +
+      '<div class="card mt12" style="background:#fff9f3;border:1px solid #ffeadb">' +
+        '<div class="strong" style="font-size:13px;color:#b45309">就诊小贴士</div>' +
+        '<div class="muted" style="margin-top:6px;line-height:1.7">初诊建议提前 20 分钟到院，携带身份证、医保卡与既往病历；如需空腹检查，请提前确认预约时段。</div>' +
+      '</div>';
+  }
+
+  function filteredCompanions() {
+    const f = state.filter;
+    let list = allCompanions().slice();
+    if (f.dept !== '全部') list = list.filter(c => c.depts.indexOf(f.dept) >= 0);
+    if (f.service !== '全部') list = list.filter(c => c.services.indexOf(f.service) >= 0);
+    if (f.keyword) {
+      const k = f.keyword.toLowerCase();
+      list = list.filter(c => (c.name + c.title + c.intro + c.tags.join('') + c.city).toLowerCase().indexOf(k) >= 0);
+    }
+    if (f.favoritesOnly) list = list.filter(c => S.getFavorites().indexOf(c.id) >= 0);
+    if (f.sort === 'rating') list.sort((a, b) => b.rating - a.rating || b.visits - a.visits);
+    if (f.sort === 'price') list.sort((a, b) => a.price - b.price);
+    if (f.sort === 'visits') list.sort((a, b) => b.visits - a.visits);
+    return list;
+  }
+
+  function renderCompanionList() {
+    const list = filteredCompanions();
+    const fav = S.getFavorites();
+    if (!list.length) return '<div class="empty"><span class="emoji">🔍</span>没有符合条件的陪诊师<br/><span class="muted">试试调整筛选条件</span></div>';
+    return list.map(c => compCard(c, fav)).join('');
+  }
+
+  function renderCompanions() {
+    const f = state.filter;
+    const depts = ['全部'].concat(D.DEPARTMENTS.slice(0, 7));
+    const services = ['全部'].concat(D.SERVICE_TYPES.map(s => s.name));
+    return '' +
+      '<div class="searchbar">' + ICON.search +
+        '<input id="comp-search" type="search" placeholder="搜索姓名、医院或擅长科室" value="' + esc(f.keyword) + '" />' +
+      '</div>' +
+      '<div class="reg-banner" data-action="go-register"><div><b>有医院陪护经验？加入安心陪诊</b><span>实名认证 · 自主定价 · 申请成为陪诊师</span></div><span class="reg-banner-cta">去入驻 ›</span></div>' +
+      '<div class="section-head" style="margin-bottom:6px"><h2>按科室</h2></div>' +
+      '<div class="chips">' + depts.map(d => '<button class="chip ' + (f.dept === d ? 'active' : '') + '" data-action="filter" data-field="dept" data-value="' + d + '">' + d + '</button>').join('') + '</div>' +
+      '<div class="section-head" style="margin-bottom:6px"><h2>按服务</h2></div>' +
+      '<div class="chips">' + services.map(s => '<button class="chip ' + (f.service === s ? 'active' : '') + '" data-action="filter" data-field="service" data-value="' + s + '">' + s + '</button>').join('') + '</div>' +
+      '<div class="between" style="margin-top:12px">' +
+        '<span class="muted">共 ' + filteredCompanions().length + ' 位陪诊师</span>' +
+        '<div class="row gap8">' +
+          (f.favoritesOnly ? '<button class="btn sm ghost" data-action="clear-fav-filter">仅看收藏 ×</button>' : '') +
+          '<button class="btn sm line" data-action="sort">' + ({ recommend: '综合推荐', rating: '评分最高', price: '价格最低', visits: '服务最多' }[f.sort]) + ' ▾</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="comp-list">' + renderCompanionList() + '</div>';
+  }
+
+  function renderCompanionDetail() {
+    const c = companionById(state.params.id);
+    if (!c) return '<div class="empty">陪诊师不存在</div>';
+    const fav = S.getFavorites().indexOf(c.id) >= 0;
+    return '' +
+      '<div class="card">' +
+        '<div class="row gap12">' +
+          '<div class="avatar" style="width:64px;height:64px;font-size:26px;background:' + c.color + '">' + esc(c.avatar) + '</div>' +
+          '<div style="flex:1"><div class="strong" style="font-size:19px">' + esc(c.name) + '</div>' +
+          '<div class="muted" style="margin-top:3px">' + esc(c.title) + '</div>' +
+          '<div class="row gap12" style="margin-top:8px"><span class="stars">' + star(c.rating) + '</span><span class="muted">服务 ' + c.visits + ' 次</span></div></div>' +
+          '<button class="fav-btn ' + (fav ? 'on' : '') + '" data-action="fav" data-id="' + c.id + '">' + ICON.heart + '</button>' +
+        '</div>' +
+        '<div class="tags" style="margin-top:14px">' + c.tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('') + '</div>' +
+        '<div class="divider"></div>' +
+        '<div class="strong" style="font-size:14px">服务介绍</div>' +
+        '<div class="muted" style="margin-top:6px;line-height:1.8">' + esc(c.intro) + '</div>' +
+        '<div class="row between mt12"><span class="muted">服务医院</span><span style="font-size:12px">' + esc(c.city) + '</span></div>' +
+        '<div class="row between mt12"><span class="muted">擅长科室</span><span style="font-size:12px">' + c.depts.map(esc).join(' / ') + '</span></div>' +
+      '</div>' +
+      '<div class="section-head"><h2>可提供服务</h2></div>' +
+      '<div class="card">' + c.services.map(s =>
+        '<div class="between" style="padding:8px 0;border-bottom:1px solid #f2f6f6"><span>' + esc(s) + '</span><span class="price">¥' + S.calcPrice(c, (D.SERVICE_TYPES.find(x => x.name === s) || {}).key) + ' 起</span></div>'
+      ).join('') + '</div>' +
+      '<div class="section-head"><h2>用户评价</h2></div>' +
+      c.reviews.map(r => '<div class="card mt12">' +
+        '<div class="between"><span class="strong" style="font-size:13px">' + esc(r.user) + '</span><span class="muted">' + esc(r.date) + '</span></div>' +
+        '<div class="muted" style="color:#4b6468;margin-top:6px;line-height:1.7">' + esc(r.text) + '</div>' +
+      '</div>').join('') +
+      '<div style="height:74px"></div>' +
+      '<div class="card" style="position:sticky;bottom:0;margin:12px -16px -28px;border-radius:16px 16px 0 0;display:flex;align-items:center;justify-content:space-between">' +
+        '<div><div class="price" style="font-size:20px"><small>¥</small>' + c.price + '<small> 起</small></div><div class="muted">透明计价，无额外加价</div></div>' +
+        '<button class="btn gradient" data-action="book-with" data-id="' + c.id + '">立即预约</button>' +
+      '</div>';
+  }
+
+  function initBooking(params) {
+    const preset = state.booking || {};
+    const companionId = params.companionId || preset.companionId || '';
+    const serviceKey = params.serviceKey || preset.serviceKey || 'half_day';
+    const patients = S.getPatients().data || [];
+    state.booking = {
+      companionId: companionId,
+      serviceKey: serviceKey,
+      date: preset.date || D.dateStr(1),
+      slot: preset.slot || D.TIME_SLOTS[0],
+      hospital: preset.hospital || D.HOSPITALS[0],
+      department: preset.department || D.DEPARTMENTS[0],
+      patientName: preset.patientName || (patients[0] ? patients[0].name : ''),
+      note: preset.note || '',
+      error: '',
+    };
+  }
+
+  function renderBooking() {
+    const b = state.booking;
+    const c = companionById(b.companionId);
+    const svc = D.SERVICE_TYPES.find(s => s.key === b.serviceKey) || D.SERVICE_TYPES[0];
+    const patients = S.getPatients().data || [];
+    const dates = S.dateOptions(7);
+    const price = c ? S.calcPrice(c, b.serviceKey) : 0;
+
+    return '' +
+      (b.error ? '<div class="form-error">' + esc(b.error) + '</div>' : '') +
+      '<div class="card">' +
+        '<div class="strong" style="font-size:14px">1. 选择服务类型</div>' +
+        '<div class="option-grid mt12">' + D.SERVICE_TYPES.map(s =>
+          '<button class="option-tile ' + (b.serviceKey === s.key ? 'active' : '') + '" data-action="book-set" data-field="serviceKey" data-value="' + s.key + '">' +
+          '<b>' + esc(s.name) + '</b><span>' + esc(s.desc) + '</span></button>'
+        ).join('') + '</div>' +
+
+        '<div class="strong" style="font-size:14px;margin-top:20px">2. 选择陪诊师</div>' +
+        '<div class="chips mt12">' +
+          '<button class="chip ' + (!b.companionId ? 'active' : '') + '" data-action="book-set" data-field="companionId" data-value="">系统推荐</button>' +
+          allCompanions().map(x => '<button class="chip ' + (b.companionId === x.id ? 'active' : '') + '" data-action="book-set" data-field="companionId" data-value="' + x.id + '">' + esc(x.name) + ' · ¥' + x.price + '</button>').join('') +
+        '</div>' +
+        (c ? '<div class="row gap12 mt12" style="background:#f0faf8;border-radius:12px;padding:10px"><div class="avatar" style="width:36px;height:36px;font-size:15px;background:' + c.color + '">' + esc(c.avatar) + '</div><div class="muted">' + esc(c.name) + ' · ' + esc(c.title) + '<br/>' + esc(c.city) + '</div></div>' : '<div class="muted mt12">提交后由平台为您智能匹配合适陪诊师</div>') +
+
+        '<div class="strong" style="font-size:14px;margin-top:20px">3. 就诊信息</div>' +
+        '<label class="form-label">就诊医院 <span class="req">*</span></label>' +
+        '<select class="select" data-book-field="hospital">' + D.HOSPITALS.map(h => '<option ' + (b.hospital === h ? 'selected' : '') + '>' + esc(h) + '</option>').join('') + '</select>' +
+        '<label class="form-label">就诊科室 <span class="req">*</span></label>' +
+        '<select class="select" data-book-field="department">' + D.DEPARTMENTS.map(d => '<option ' + (b.department === d ? 'selected' : '') + '>' + esc(d) + '</option>').join('') + '</select>' +
+        '<label class="form-label">就诊日期 <span class="req">*</span></label>' +
+        '<div class="date-strip">' + dates.map(d => '<button class="date-pill ' + (b.date === d.value ? 'active' : '') + '" data-action="book-set" data-field="date" data-value="' + d.value + '">' + d.label + '</button>').join('') + '</div>' +
+        '<label class="form-label">服务时段 <span class="req">*</span></label>' +
+        '<div class="chips">' + D.TIME_SLOTS.map(t => '<button class="chip ' + (b.slot === t ? 'active' : '') + '" data-action="book-set" data-field="slot" data-value="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' +
+        '<label class="form-label">就诊人 <span class="req">*</span></label>' +
+        '<select class="select" data-book-field="patientName">' + patients.map(p => '<option ' + (b.patientName === p.name ? 'selected' : '') + '>' + esc(p.name) + '（' + esc(p.relation) + ' · ' + p.age + '岁）</option>').join('') + '</select>' +
+        '<label class="form-label">备注说明</label>' +
+        '<textarea class="textarea" data-book-field="note" placeholder="如：需要轮椅协助、代为记录医嘱、指定取号时间等">' + esc(b.note) + '</textarea>' +
+      '</div>' +
+
+      '<div class="card mt12">' +
+        '<div class="strong" style="font-size:14px">费用明细</div>' +
+        '<div class="between mt12"><span class="muted">' + esc(svc.name) + '服务费</span><span>¥' + (c ? c.price : 158) + '</span></div>' +
+        '<div class="between mt12"><span class="muted">服务加项 / 减免</span><span>' + (svc.extra >= 0 ? '+' : '') + svc.extra + ' 元</span></div>' +
+        '<div class="divider"></div>' +
+        '<div class="between"><span class="strong">预计费用</span><span class="price" id="price-val" style="font-size:20px"><small>¥</small>' + price + '</span></div>' +
+        '<div class="muted" style="margin-top:8px">演示模式：提交后生成本地订单，不产生真实扣款。</div>' +
+      '</div>' +
+      '<button class="btn gradient block mt16" style="padding:14px" data-action="submit-booking">确认预约 · ¥' + price + '</button>';
+  }
+
+  function renderOrders() {
+    const tabs = [
+      { key: 'all', text: '全部' }, { key: 'pending', text: '待服务' },
+      { key: 'active', text: '服务中' }, { key: 'done', text: '已完成' }, { key: 'cancelled', text: '已取消' },
+    ];
+    const all = S.getOrders().data || [];
+    const list = state.ordersTab === 'all' ? all : all.filter(o => o.status === state.ordersTab);
+    return '' +
+      '<div class="chips" style="margin-bottom:4px">' + tabs.map(t => {
+        const n = t.key === 'all' ? all.length : all.filter(o => o.status === t.key).length;
+        return '<button class="chip ' + (state.ordersTab === t.key ? 'active' : '') + '" data-action="orders-tab" data-value="' + t.key + '">' + t.text + ' ' + n + '</button>';
+      }).join('') + '</div>' +
+      (list.length ? list.map(orderCard).join('') :
+        '<div class="empty"><span class="emoji">📋</span>暂无相关订单<br/><button class="btn sm ghost mt12" data-action="tab" data-tab="companions">去找陪诊师</button></div>');
+  }
+
+  function renderOrderDetail() {
+    const o = S.getOrder(state.params.id).data;
+    if (!o) return '<div class="empty">订单不存在</div>';
+    let actions = '';
+    if (o.status === 'pending') {
+      actions = '<button class="btn warn" data-action="cancel-order" data-id="' + o.id + '">取消订单</button>' +
+                '<button class="btn gradient" data-action="advance-order" data-id="' + o.id + '">模拟开始服务</button>';
+    } else if (o.status === 'active') {
+      actions = '<button class="btn gradient block" data-action="advance-order" data-id="' + o.id + '">确认服务完成</button>';
+    }
+    return '' +
+      '<div class="card">' +
+        '<div class="between"><span class="strong" style="font-size:16px">' + statusText(o.status) + '</span><span class="status-pill ' + statusClass(o.status) + '">' + esc(o.id) + '</span></div>' +
+        '<div class="timeline">' + o.timeline.map(t =>
+          '<div class="tl-item ' + (t.done ? 'done' : '') + '"><span class="tl-dot"></span><div class="tl-text">' + esc(t.text) + '</div>' + (t.time ? '<div class="tl-time">' + esc(t.time) + '</div>' : '') + '</div>'
+        ).join('') + '</div>' +
+        (o.cancelReason ? '<div class="form-error">' + esc(o.cancelReason) + '</div>' : '') +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<div class="strong" style="font-size:14px">服务信息</div>' +
+        [['服务类型', o.serviceName], ['就诊医院', o.hospital], ['就诊科室', o.department],
+         ['就诊日期', o.date], ['服务时段', o.slot], ['就诊人', o.patientName],
+         ['备注', o.note || '无'], ['下单时间', o.createdAt]].map(x =>
+          '<div class="between" style="padding:8px 0;border-bottom:1px solid #f3f7f7"><span class="muted">' + x[0] + '</span><span style="font-size:13px;text-align:right;max-width:65%">' + esc(x[1]) + '</span></div>'
+        ).join('') +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<div class="row between gap12">' +
+          '<div class="row gap12"><div class="avatar" style="background:' + esc(o.companionColor) + '">' + esc(o.companionAvatar) + '</div>' +
+          '<div><div class="strong">' + esc(o.companionName) + '</div><div class="muted">专属陪诊师</div></div></div>' +
+          '<button class="btn sm ghost" data-action="contact">联系陪诊师</button>' +
+        '</div>' +
+        '<div class="divider"></div>' +
+        '<div class="between"><span class="muted">服务费用</span><span class="price" style="font-size:18px"><small>¥</small>' + o.price + '</span></div>' +
+      '</div>' +
+      (actions ? '<div class="row gap12 mt16">' + actions + '</div>' : '');
+  }
+
+  function renderPatients() {
+    const patients = S.getPatients().data || [];
+    const reports = S.getReports().data || [];
+    return '' +
+      '<div class="section-head"><h2>就诊人档案</h2><button class="more" data-action="add-patient">+ 新增就诊人</button></div>' +
+      (patients.length ? patients.map(p => '<div class="card mt12">' +
+        '<div class="between"><div class="row gap12"><div class="avatar" style="background:#0d9488;width:40px;height:40px;font-size:16px">' + esc(p.name.charAt(0)) + '</div>' +
+        '<div><div class="strong">' + esc(p.name) + ' <span class="tag" style="margin-left:4px">' + esc(p.relation) + '</span></div>' +
+        '<div class="muted" style="margin-top:3px">' + esc(p.gender) + ' · ' + p.age + '岁 · ' + esc(p.phone || '未填手机') + '</div></div></div></div>' +
+        '<div class="divider"></div>' +
+        '<div class="muted">既往病史：' + esc(p.history) + '</div>' +
+        '<div class="muted" style="margin-top:4px">药物过敏：' + esc(p.allergy) + '</div>' +
+      '</div>').join('') : '<div class="empty">暂无就诊人</div>') +
+      '<div class="section-head"><h2>病历与检查资料</h2><button class="more" data-action="add-report">+ 记录资料</button></div>' +
+      (reports.length ? reports.map(r => '<div class="card mt12">' +
+        '<div class="between"><span class="strong" style="font-size:14px">' + esc(r.title) + '</span><span class="muted">' + esc(r.date) + '</span></div>' +
+        '<div class="muted" style="margin-top:6px">' + esc(r.patient) + ' · ' + esc(r.hospital) + '</div>' +
+        (r.note ? '<div class="muted" style="color:#4b6468;margin-top:6px;line-height:1.6">' + esc(r.note) + '</div>' : '') +
+      '</div>').join('') : '<div class="empty">暂无资料记录</div>');
+  }
+
+  function initRegistration(params) {
+    state.regFrom = (params && params.from) || 'profile';
+    state.regTab = 'form';
+    state.registration = {
+      name: '', phone: '', idCard: '', qualification: '',
+      years: '', price: '', intro: '', agreement: false,
+      hospitals: [], depts: [], services: [], error: '',
+    };
+  }
+
+  function multiChips(group, items, selected) {
+    return '<div class="multi-wrap">' + items.map(item =>
+      '<button class="multi-chip ' + (selected.indexOf(item) >= 0 ? 'active' : '') +
+      '" data-action="reg-toggle" data-group="' + group + '" data-value="' + esc(item) + '">' + esc(item) + '</button>'
+    ).join('') + '</div>';
+  }
+
+  function renderCompanionRegister() {
+    const r = state.registration;
+    const regs = S.getRegistrations().data || [];
+    const companions = allCompanions();
+    const tabs = '<div class="reg-tabs">' +
+      '<button class="reg-tab ' + (state.regTab === 'form' ? 'active' : '') + '" data-action="reg-tab" data-value="form">入驻申请</button>' +
+      '<button class="reg-tab ' + (state.regTab === 'mine' ? 'active' : '') + '" data-action="reg-tab" data-value="mine">我的申请 (' + regs.length + ')</button>' +
+      '</div>';
+
+    if (state.regTab === 'mine') {
+      return tabs +
+        '<div class="card mt12" style="background:#f0faf8;border:1px solid #d9f0ec">' +
+          '<div class="strong">我的入驻申请</div>' +
+          '<div class="muted" style="margin-top:6px;line-height:1.7">待审核申请可撤回或模拟审核；审核通过后可在「找陪诊师」中查看并被预约。</div>' +
+        '</div>' +
+        (regs.length ? regs.map(reg => {
+          const comp = companions.find(c => c.registrationId === reg.id);
+          const statusTextMap = D.REGISTER_STATUS || {};
+          return '<div class="card mt12">' +
+            '<div class="between">' +
+              '<div class="row gap12"><div class="avatar" style="background:#0d9488">' + esc(Array.from(reg.name)[0] || '陪') + '</div>' +
+                '<div><div class="strong">' + esc(reg.name) + '</div><div class="muted" style="margin-top:3px">' + esc(reg.maskedPhone) + ' · ' + esc(reg.createdAt) + '</div></div></div>' +
+              '<span class="status-pill status-' + esc(reg.status) + '">' + esc(statusTextMap[reg.status] || reg.status) + '</span>' +
+            '</div>' +
+            '<div class="divider"></div>' +
+            '<div class="muted">申请编号：' + esc(reg.id) + '</div>' +
+            '<div class="muted" style="margin-top:5px">资质：' + esc(reg.qualification) + ' · ' + reg.years + '年经验 · ¥' + reg.price + ' 起</div>' +
+            '<div class="muted" style="margin-top:5px">服务医院：' + esc(reg.hospitals.join(' / ')) + '</div>' +
+            '<div class="muted" style="margin-top:5px">擅长科室：' + esc(reg.depts.join(' / ')) + '</div>' +
+            '<div class="muted" style="margin-top:5px">可提供服务：' + esc(reg.services.join(' / ')) + '</div>' +
+            '<div class="muted" style="margin-top:5px">证件核验：' + esc(reg.idCardMasked) + '</div>' +
+            '<div class="row gap8" style="margin-top:12px">' +
+              (reg.status === 'pending' ? '<button class="btn sm warn" data-action="reg-withdraw" data-id="' + esc(reg.id) + '">撤回申请</button>' +
+                '<button class="btn sm gradient" data-action="reg-approve" data-id="' + esc(reg.id) + '">模拟审核通过</button>' : '') +
+              (comp ? '<button class="btn sm line" data-action="comp-detail" data-id="' + esc(comp.id) + '">查看陪诊主页</button>' : '') +
+            '</div>' +
+          '</div>';
+        }).join('') : '<div class="empty"><span class="emoji">📝</span>暂无入驻申请<br/><button class="btn sm gradient mt12" data-action="reg-tab" data-value="form">去填写申请</button></div>') +
+        (regs.length ? '<button class="btn line block mt16" data-action="tab" data-tab="companions">前往找陪诊师</button>' : '');
+    }
+
+    return tabs +
+      '<div class="card mt12" style="background:#f0faf8;border:1px solid #d9f0ec">' +
+        '<div class="strong">申请成为安心陪诊师</div>' +
+        '<div class="muted" style="margin-top:6px;line-height:1.7">填写实名资料与服务范围，提交后进入审核。演示版可在「我的申请」中模拟审核通过，即可上架到「找陪诊师」并接受预约。</div>' +
+      '</div>' +
+      (r.error ? '<div class="form-error">' + esc(r.error) + '</div>' : '') +
+      '<div class="card mt12">' +
+        '<div class="strong" style="font-size:14px">1. 实名信息</div>' +
+        '<label class="form-label">真实姓名 <span class="req">*</span></label>' +
+        '<input class="input" data-reg-field="name" maxlength="20" placeholder="请输入身份证上的姓名" value="' + esc(r.name) + '" />' +
+        '<label class="form-label">联系手机号 <span class="req">*</span></label>' +
+        '<input class="input" data-reg-field="phone" maxlength="11" placeholder="用于服务联系与身份核验" value="' + esc(r.phone) + '" />' +
+        '<label class="form-label">身份证号 <span class="req">*</span></label>' +
+        '<input class="input" data-reg-field="idCard" maxlength="18" placeholder="18 位身份证号，仅保存在本机" value="' + esc(r.idCard) + '" />' +
+        '<label class="form-label">资质背景 <span class="req">*</span></label>' +
+        '<select class="select" data-reg-field="qualification"><option value="">请选择资质背景</option>' +
+          D.REGISTER_QUALIFICATIONS.map(q => '<option ' + (r.qualification === q ? 'selected' : '') + '>' + esc(q) + '</option>').join('') + '</select>' +
+        '<div class="row gap8"><div style="flex:1">' +
+          '<label class="form-label">从业年限 <span class="req">*</span></label>' +
+          '<input class="input" data-reg-field="years" type="number" min="0" max="50" placeholder="0-50" value="' + esc(r.years) + '" />' +
+        '</div><div style="flex:1">' +
+          '<label class="form-label">服务起步价(元) <span class="req">*</span></label>' +
+          '<input class="input" data-reg-field="price" type="number" min="39" max="999" placeholder="39-999" value="' + esc(r.price) + '" />' +
+        '</div></div>' +
+      '</div>' +
+      '<div class="card mt12">' +
+        '<div class="strong" style="font-size:14px">2. 服务范围</div>' +
+        '<label class="form-label">服务医院（可多选）<span class="req">*</span></label>' +
+        multiChips('hospitals', D.HOSPITALS, r.hospitals) +
+        '<label class="form-label">擅长科室（可多选）<span class="req">*</span></label>' +
+        multiChips('depts', D.DEPARTMENTS, r.depts) +
+        '<label class="form-label">可提供服务（可多选）<span class="req">*</span></label>' +
+        multiChips('services', D.SERVICE_TYPES.map(s => s.name), r.services) +
+        '<label class="form-label">服务介绍（10-200 字）<span class="req">*</span></label>' +
+        '<textarea class="textarea" data-reg-field="intro" maxlength="200" placeholder="介绍您的医院流程经验、擅长人群与服务特色">' + esc(r.intro) + '</textarea>' +
+      '</div>' +
+      '<div class="card mt12 check-row" data-action="reg-agreement">' +
+        '<span class="checkbox ' + (r.agreement ? 'checked' : '') + '">' + (r.agreement ? '✓' : '') + '</span>' +
+        '<span class="muted" style="line-height:1.7">我已阅读并同意《陪诊师入驻服务承诺》：实名信息真实有效、不从事医疗诊断、保护就诊人隐私，并遵守平台服务规范。</span>' +
+      '</div>' +
+      '<button class="btn gradient block mt16" style="padding:14px" data-action="reg-submit">提交入驻申请</button>' +
+      '<div class="muted" style="text-align:center;margin-top:14px">演示版资料仅保存在本机，不上传服务器</div>';
+  }
+
+  function renderProfile() {
+    const p = S.getProfile();
+    const orders = S.getOrders().data || [];
+    const patients = S.getPatients().data || [];
+    const fav = S.getFavorites();
+    const regs = S.getRegistrations().data || [];
+    const menu = [
+      { icon: '📋', text: '我的订单', action: 'tab', arg: 'orders', extra: orders.length + ' 笔' },
+      { icon: '👥', text: '就诊人与就诊资料', action: 'patients', extra: patients.length + ' 人' },
+      { icon: '❤️', text: '我的收藏', action: 'my-fav', extra: fav.length + ' 位' },
+      { icon: '🧑‍⚕️', text: '陪诊师入驻注册', action: 'go-register', extra: regs.length ? regs.length + ' 条申请' : '申请入驻' },
+      { icon: '🛡️', text: '服务保障与说明', action: 'guarantee', extra: '' },
+    ];
+    return '' +
+      '<div class="profile-head">' +
+        '<div class="p-avatar">' + esc(p.nickname.charAt(0)) + '</div>' +
+        '<div style="flex:1"><b>' + esc(p.nickname) + '</b><p>' + esc(p.member) + ' · ' + esc(p.phone) + '</p></div>' +
+        '<button class="btn sm" style="background:rgba(255,255,255,.22)" data-action="edit-profile">编辑</button>' +
+      '</div>' +
+      '<div class="card mt12" style="display:grid;grid-template-columns:repeat(3,1fr);text-align:center">' +
+        '<div><div class="strong" style="font-size:20px">' + orders.length + '</div><div class="muted">全部订单</div></div>' +
+        '<div><div class="strong" style="font-size:20px">' + fav.length + '</div><div class="muted">收藏陪诊</div></div>' +
+        '<div><div class="strong" style="font-size:20px">' + patients.length + '</div><div class="muted">就诊人</div></div>' +
+      '</div>' +
+      '<div class="menu-group">' + menu.map(m =>
+        '<button class="menu-item" data-action="' + m.action + '"' + (m.arg ? ' data-tab="' + m.arg + '"' : '') + '>' +
+        '<span class="m-icon">' + m.icon + '</span><span>' + m.text + '</span>' +
+        '<span class="muted" style="margin-left:auto;margin-right:6px">' + m.extra + '</span>' + ICON.arrow + '</button>'
+      ).join('') + '</div>' +
+      '<button class="btn line block mt16" data-action="reset-demo">重置演示数据</button>' +
+      '<div class="muted" style="text-align:center;margin-top:14px">安心陪诊 · 交互演示版 v1.0</div>';
+  }
+
+  function render() {
+    renderAppbar();
+    renderTabbar();
+    const fn = {
+      home: renderHome, companions: renderCompanions, 'companion-detail': renderCompanionDetail,
+      booking: renderBooking, orders: renderOrders, 'order-detail': renderOrderDetail,
+      patients: renderPatients, profile: renderProfile,
+      'companion-register': renderCompanionRegister,
+    }[state.route];
+    content.innerHTML = fn ? fn() : '<div class="empty">页面不存在</div>';
+  }
+
+  /* ---------- actions ---------- */
+  const actions = {
+    tab(el) { go(el.dataset.tab); },
+    back() {
+      if (state.route === 'booking') go('companions');
+      else if (state.route === 'companion-detail') go('companions');
+      else if (state.route === 'order-detail') go('orders');
+      else if (state.route === 'companion-register') go(state.regFrom || 'profile');
+      else go('home');
+    },
+    notice() { toast('暂无新消息，服务进度会在这里提醒您'); },
+    'book-quick'(el) { go('booking', { serviceKey: el.dataset.service || 'half_day' }); },
+    'book-with'(el) { go('booking', { companionId: el.dataset.id }); },
+    'comp-detail'(el) { go('companion-detail', { id: el.dataset.id }); },
+    fav(el) {
+      const id = el.dataset.id;
+      S.toggleFavorite(id);
+      toast('已更新收藏');
+      render();
+    },
+    filter(el) { state.filter[el.dataset.field] = el.dataset.value; render(); },
+    sort() {
+      const order = ['recommend', 'rating', 'price', 'visits'];
+      state.filter.sort = order[(order.indexOf(state.filter.sort) + 1) % order.length];
+      render();
+    },
+    'clear-fav-filter'() { state.filter.favoritesOnly = false; render(); },
+    'book-set'(el) {
+      state.booking[el.dataset.field] = el.dataset.value;
+      state.booking.error = '';
+      render();
+    },
+    'orders-tab'(el) { state.ordersTab = el.dataset.value; render(); },
+    'order-detail'(el) { go('order-detail', { id: el.dataset.id }); },
+    'advance-order'(el) {
+      const o = S.getOrder(el.dataset.id).data;
+      if (!o) return;
+      const next = o.status === 'pending' ? 'active' : o.status === 'active' ? 'done' : null;
+      if (!next) return;
+      S.setOrderStatus(o.id, next);
+      toast(next === 'active' ? '已开始服务，进度已更新' : '服务已完成，感谢使用');
+      render();
+    },
+    'cancel-order'(el) {
+      showModal('<h3>确认取消订单？</h3><div class="muted" style="line-height:1.7">取消后本次预约将失效，演示数据可随时在「我的」中重置。</div>' +
+        '<div class="modal-actions"><button class="btn line" data-action="close-modal">再想想</button>' +
+        '<button class="btn warn" data-action="confirm-cancel" data-id="' + el.dataset.id + '">确认取消</button></div>');
+    },
+    'confirm-cancel'(el) {
+      S.setOrderStatus(el.dataset.id, 'cancelled');
+      hideModal();
+      toast('订单已取消');
+      render();
+    },
+    contact() { toast('已为您接通在线客服，陪诊师将尽快联系您'); },
+    'submit-booking'() {
+      const b = state.booking;
+      if (!b.hospital || !b.department || !b.date || !b.slot || !b.patientName) {
+        b.error = '请完整选择就诊信息后再提交';
+        render();
+        return;
+      }
+      const res = S.createOrder(b);
+      if (res.error) { b.error = res.error; render(); return; }
+      state.booking = null;
+      toast('预约成功，陪诊师即将确认');
+      go('order-detail', { id: res.data.id });
+    },
+    patients() { go('patients'); },
+    'my-fav'() {
+      state.filter.favoritesOnly = true;
+      state.filter.dept = '全部'; state.filter.service = '全部'; state.filter.keyword = '';
+      go('companions');
+    },
+    guarantee() {
+      showModal('<h3>安心陪诊 · 服务保障</h3>' +
+        '<div class="muted" style="line-height:1.9">• 陪诊师实名认证与健康资质核验<br/>• 服务前确认就诊信息，全程进度可追踪<br/>• 医嘱与检查报告拍照回传，方便家人查阅<br/>• 服务费用透明，演示版不产生真实扣款</div>' +
+        '<div class="modal-actions"><button class="btn gradient" data-action="close-modal">我知道了</button></div>');
+    },
+    'edit-profile'() {
+      const p = S.getProfile();
+      showModal('<h3>编辑资料</h3><label class="form-label">昵称</label><input class="input" id="nick-input" maxlength="16" value="' + esc(p.nickname) + '" />' +
+        '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
+        '<button class="btn gradient" data-action="save-profile">保存</button></div>');
+      setTimeout(() => { const i = document.getElementById('nick-input'); if (i) i.focus(); }, 20);
+    },
+    'save-profile'() {
+      const i = document.getElementById('nick-input');
+      const name = i ? i.value.trim() : '';
+      if (!name) { toast('昵称不能为空'); return; }
+      const p = S.getProfile(); p.nickname = name; S.setProfile(p);
+      hideModal(); toast('资料已更新'); render();
+    },
+    'add-patient'() {
+      showModal('<h3>新增就诊人</h3>' +
+        '<label class="form-label">姓名 <span class="req">*</span></label><input class="input" id="pt-name" placeholder="请输入姓名" />' +
+        '<div class="row gap8"><div style="flex:1"><label class="form-label">性别</label><select class="select" id="pt-gender"><option>女</option><option>男</option></select></div>' +
+        '<div style="flex:1"><label class="form-label">年龄</label><input class="input" id="pt-age" type="number" min="0" max="120" placeholder="年龄" /></div></div>' +
+        '<label class="form-label">与本人关系</label><input class="input" id="pt-relation" placeholder="如：母亲 / 本人" value="家人" />' +
+        '<label class="form-label">既往病史</label><input class="input" id="pt-history" placeholder="如：高血压，无则填「无」" value="无" />' +
+        '<label class="form-label">药物过敏</label><input class="input" id="pt-allergy" placeholder="如：青霉素，无则填「无」" value="无" />' +
+        '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
+        '<button class="btn gradient" data-action="save-patient">保存</button></div>');
+    },
+    'save-patient'() {
+      const name = (document.getElementById('pt-name') || {}).value || '';
+      if (!name.trim()) { toast('请输入就诊人姓名'); return; }
+      S.addPatient({
+        name, gender: document.getElementById('pt-gender').value,
+        age: document.getElementById('pt-age').value,
+        relation: document.getElementById('pt-relation').value,
+        history: document.getElementById('pt-history').value,
+        allergy: document.getElementById('pt-allergy').value,
+      });
+      hideModal(); toast('就诊人已添加'); render();
+    },
+    'add-report'() {
+      const patients = S.getPatients().data || [];
+      showModal('<h3>记录就诊资料</h3>' +
+        '<label class="form-label">资料标题 <span class="req">*</span></label><input class="input" id="rp-title" placeholder="如：门诊病历 / 血常规报告" />' +
+        '<label class="form-label">就诊人</label><select class="select" id="rp-patient">' + patients.map(p => '<option>' + esc(p.name) + '</option>').join('') + '</select>' +
+        '<label class="form-label">医院</label><select class="select" id="rp-hospital">' + D.HOSPITALS.map(h => '<option>' + esc(h) + '</option>').join('') + '</select>' +
+        '<label class="form-label">医嘱 / 备注</label><textarea class="textarea" id="rp-note" placeholder="记录关键医嘱或指标"></textarea>' +
+        '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
+        '<button class="btn gradient" data-action="save-report">保存</button></div>');
+    },
+    'save-report'() {
+      const title = (document.getElementById('rp-title') || {}).value || '';
+      if (!title.trim()) { toast('请输入资料标题'); return; }
+      S.addReport({
+        title,
+        patient: document.getElementById('rp-patient').value,
+        hospital: document.getElementById('rp-hospital').value,
+        note: document.getElementById('rp-note').value,
+      });
+      hideModal(); toast('资料已保存'); render();
+    },
+    'reset-demo'() {
+      showModal('<h3>重置演示数据？</h3><div class="muted" style="line-height:1.7">将恢复初始订单、就诊人与资料记录，便于重新体验完整流程。</div>' +
+        '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
+        '<button class="btn warn" data-action="confirm-reset">确认重置</button></div>');
+    },
+    'confirm-reset'() { S.resetDemo(); state.booking = null; state.registration = null; hideModal(); toast('演示数据已重置'); go('home'); },
+    'close-modal'() { hideModal(); },
+    'go-register'() { go('companion-register', { from: state.route }); },
+    'reg-tab'(el) { state.regTab = el.dataset.value; render(); },
+    'reg-toggle'(el) {
+      const r = state.registration;
+      const group = el.dataset.group;
+      const value = el.dataset.value;
+      const list = r[group] || [];
+      r[group] = list.indexOf(value) >= 0 ? list.filter(x => x !== value) : list.concat(value);
+      r.error = '';
+      render();
+    },
+    'reg-agreement'() {
+      state.registration.agreement = !state.registration.agreement;
+      state.registration.error = '';
+      render();
+    },
+    'reg-submit'() {
+      const r = state.registration;
+      const res = S.submitCompanionRegistration(r);
+      if (res.error) { r.error = res.error; render(); return; }
+      initRegistration({ from: state.regFrom });
+      state.regTab = 'mine';
+      toast('申请已提交，等待审核');
+      render();
+    },
+    'reg-withdraw'(el) {
+      const res = S.withdrawRegistration(el.dataset.id);
+      if (res.error) { toast(res.error); return; }
+      toast('已撤回申请');
+      render();
+    },
+    'reg-approve'(el) {
+      const res = S.approveRegistration(el.dataset.id);
+      if (res.error) { toast(res.error); return; }
+      toast('模拟审核通过，已上架到找陪诊师');
+      render();
+    },
+  };
+
+  document.addEventListener('click', function (e) {
+    const el = e.target.closest('[data-action]');
+    if (!el) {
+      if (e.target === modalEl) hideModal();
+      return;
+    }
+    const fn = actions[el.dataset.action];
+    if (!fn) return;
+    // card-level action should not trigger when inner button handles itself
+    if (el.dataset.action === 'comp-detail' && e.target.closest('[data-action="fav"]')) return;
+    if (el.dataset.action === 'order-detail' && e.target.closest('[data-action="cancel-order"],[data-action="advance-order"]')) return;
+    fn(el);
+  });
+
+  document.addEventListener('input', function (e) {
+    const el = e.target;
+    if (el.id === 'comp-search') {
+      state.filter.keyword = el.value;
+      document.getElementById('comp-list').innerHTML = renderCompanionList();
+      return;
+    }
+    const field = el.dataset.bookField;
+    if (field && state.booking) {
+      state.booking[field] = el.value;
+    }
+    const regField = el.dataset.regField;
+    if (regField && state.registration) {
+      state.registration[regField] = el.value;
+      state.registration.error = '';
+    }
+  });
+
+  function updateClock() {
+    const d = new Date();
+    document.getElementById('clock').textContent = D.pad(d.getHours()) + ':' + D.pad(d.getMinutes());
+  }
+  updateClock();
+  setInterval(updateClock, 30000);
+  render();
+})();

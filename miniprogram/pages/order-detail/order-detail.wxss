@@ -1,0 +1,5 @@
+.info-row {
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #f3f7f7;
+}
+.info-row:last-child { border-bottom: none; }

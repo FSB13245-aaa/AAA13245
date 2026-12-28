@@ -1,0 +1,24 @@
+.fav-btn {
+  font-size: 40rpx;
+  color: #a6b4b8;
+  padding: 8rpx 16rpx;
+}
+.fav-btn.on { color: #f43f5e; }
+.svc-row {
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #f2f6f6;
+  font-size: 26rpx;
+}
+.svc-row:last-child { border-bottom: none; }
+.bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #ffffff;
+  padding: 20rpx 28rpx calc(20rpx + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 -6rpx 24rpx rgba(13, 94, 88, 0.08);
+}

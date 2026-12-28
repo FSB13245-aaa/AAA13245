@@ -1,0 +1,40 @@
+<view class="page-wrap">
+  <view class="profile-head">
+    <view class="p-avatar">{{avatarText}}</view>
+    <view style="flex:1">
+      <view class="strong" style="font-size:34rpx;color:#ffffff">{{profile.nickname}}</view>
+      <view class="p-sub">{{profile.member}} · {{profile.phone}}</view>
+    </view>
+    <button class="edit-btn" bindtap="editProfile">编辑</button>
+  </view>
+
+  <view class="card stats-bar">
+    <view style="flex:1"><view class="strong" style="font-size:40rpx">{{stats.orders}}</view><view class="muted">全部订单</view></view>
+    <view style="flex:1"><view class="strong" style="font-size:40rpx">{{stats.favorites}}</view><view class="muted">收藏陪诊</view></view>
+    <view style="flex:1"><view class="strong" style="font-size:40rpx">{{stats.patients}}</view><view class="muted">就诊人</view></view>
+  </view>
+
+  <view class="menu-group" wx:for="{{menuGroups}}" wx:for-item="group" wx:key="key">
+    <view class="menu-item" wx:for="{{group.items}}" wx:for-item="item" wx:key="key" data-path="{{item.path}}" data-key="{{item.key}}" bindtap="handleMenuTap">
+      <view class="m-icon">{{item.icon}}</view>
+      <text style="flex:1">{{item.text}}</text>
+      <text class="muted" style="margin-right:8rpx">{{item.extra}}</text>
+      <text class="arrow">›</text>
+    </view>
+  </view>
+
+  <button class="btn line block mt16" bindtap="resetDemo">重置演示数据</button>
+  <view class="muted" style="text-align:center;margin-top:24rpx">安心陪诊 · 交互演示版 v1.0</view>
+
+  <view class="modal-mask" wx:if="{{showEdit}}" bindtap="closeEdit">
+    <view class="modal-box" catchtap="noop">
+      <view class="strong" style="font-size:32rpx">编辑资料</view>
+      <label class="form-label">昵称</label>
+      <input class="input" maxlength="16" value="{{nickInput}}" bindinput="onNickInput" />
+      <view class="row gap12" style="margin-top:32rpx">
+        <button class="btn line" style="flex:1" bindtap="closeEdit">取消</button>
+        <button class="btn gradient" style="flex:1" bindtap="saveProfile">保存</button>
+      </view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,52 @@
+<view class="page-wrap" wx:if="{{c}}">
+  <view class="card">
+    <view class="between">
+      <view class="row gap12">
+        <view class="avatar" style="width:128rpx;height:128rpx;font-size:52rpx;background:{{c.color}}">{{c.avatar}}</view>
+        <view>
+          <view class="strong" style="font-size:38rpx">{{c.name}}</view>
+          <view class="muted" style="margin-top:6rpx">{{c.title}}</view>
+          <view class="row gap12" style="margin-top:14rpx">
+            <text class="stars">★ {{c.rating}}</text>
+            <text class="muted">服务 {{c.visits}} 次</text>
+          </view>
+        </view>
+      </view>
+      <text class="fav-btn {{c.fav ? 'on' : ''}}" bindtap="toggleFav">♥</text>
+    </view>
+    <view style="margin:26rpx 0 8rpx">
+      <text class="tag" wx:for="{{c.tags}}" wx:for-item="t" wx:key="*this">{{t}}</text>
+    </view>
+    <view class="divider"></view>
+    <view class="strong" style="font-size:28rpx">服务介绍</view>
+    <view class="muted" style="margin-top:12rpx;line-height:1.8">{{c.intro}}</view>
+    <view class="between mt12"><text class="muted">服务医院</text><text style="font-size:24rpx">{{c.city}}</text></view>
+    <view class="between mt12"><text class="muted">擅长科室</text><text style="font-size:24rpx">{{c.deptText}}</text></view>
+  </view>
+
+  <view class="section-head"><text class="section-title">可提供服务</text></view>
+  <view class="card">
+    <view class="between svc-row" wx:for="{{c.serviceList}}" wx:key="name">
+      <text>{{item.name}}</text>
+      <text class="price"><text class="price-small">¥</text>{{item.price}} 起</text>
+    </view>
+  </view>
+
+  <view class="section-head"><text class="section-title">用户评价</text></view>
+  <view class="card mt12" wx:for="{{c.reviews}}" wx:key="date">
+    <view class="between">
+      <text class="strong" style="font-size:26rpx">{{item.user}}</text>
+      <text class="muted">{{item.date}}</text>
+    </view>
+    <view class="muted" style="color:#4b6468;margin-top:10rpx;line-height:1.7">{{item.text}}</view>
+  </view>
+
+  <view style="height:160rpx"></view>
+  <view class="bottom-bar">
+    <view>
+      <view class="price" style="font-size:40rpx"><text class="price-small">¥</text>{{c.price}}<text class="price-small"> 起</text></view>
+      <view class="muted">透明计价，无额外加价</view>
+    </view>
+    <button class="btn gradient" bindtap="goBooking" data-id="{{c.id}}">立即预约</button>
+  </view>
+</view>

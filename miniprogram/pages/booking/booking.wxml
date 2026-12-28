@@ -1,0 +1,64 @@
+<view class="page-wrap">
+  <view wx:if="{{error}}" class="form-error">{{error}}</view>
+
+  <view class="card">
+    <view class="strong" style="font-size:28rpx">1. 选择服务类型</view>
+    <view class="option-grid">
+      <view class="option-tile {{form.serviceKey === item.key ? 'active' : ''}}" wx:for="{{serviceTypes}}" wx:key="key" data-field="serviceKey" data-value="{{item.key}}" bindtap="pick">
+        <view class="strong" style="font-size:26rpx">{{item.name}}</view>
+        <view class="muted" style="margin-top:6rpx">{{item.desc}}</view>
+      </view>
+    </view>
+
+    <view class="strong" style="font-size:28rpx;margin-top:36rpx">2. 选择陪诊师</view>
+    <scroll-view scroll-x class="chips" style="margin-top:20rpx">
+      <view class="chip {{form.companionId === '' ? 'active' : ''}}" data-field="companionId" data-value="" bindtap="pick">系统推荐</view>
+      <view class="chip {{form.companionId === item.id ? 'active' : ''}}" wx:for="{{companions}}" wx:key="id" data-field="companionId" data-value="{{item.id}}" bindtap="pick">{{item.name}} · ¥{{item.price}}</view>
+    </scroll-view>
+    <view wx:if="{{chosenCompanion}}" class="chosen-box row gap12">
+      <view class="avatar" style="width:72rpx;height:72rpx;font-size:30rpx;background:{{chosenCompanion.color}}">{{chosenCompanion.avatar}}</view>
+      <view class="muted">{{chosenCompanion.name}} · {{chosenCompanion.title}}&#10;{{chosenCompanion.city}}</view>
+    </view>
+    <view wx:else class="muted" style="margin-top:18rpx">提交后由平台为您智能匹配合适陪诊师</view>
+
+    <view class="strong" style="font-size:28rpx;margin-top:36rpx">3. 就诊信息</view>
+    <label class="form-label">就诊医院 <text class="req">*</text></label>
+    <picker range="{{hospitals}}" value="{{form.hospitalIndex}}" data-field="hospital" bindchange="onPicker">
+      <view class="picker-box"><text>{{form.hospital}}</text><text class="muted">▾</text></view>
+    </picker>
+
+    <label class="form-label">就诊科室 <text class="req">*</text></label>
+    <picker range="{{departments}}" value="{{form.departmentIndex}}" data-field="department" bindchange="onPicker">
+      <view class="picker-box"><text>{{form.department}}</text><text class="muted">▾</text></view>
+    </picker>
+
+    <label class="form-label">就诊日期 <text class="req">*</text></label>
+    <scroll-view scroll-x class="chips">
+      <view class="chip {{form.date === item.value ? 'active' : ''}}" wx:for="{{dates}}" wx:key="value" data-field="date" data-value="{{item.value}}" bindtap="pick">{{item.label}}</view>
+    </scroll-view>
+
+    <label class="form-label">服务时段 <text class="req">*</text></label>
+    <scroll-view scroll-x class="chips">
+      <view class="chip {{form.slot === item ? 'active' : ''}}" wx:for="{{slots}}" wx:key="*this" data-field="slot" data-value="{{item}}" bindtap="pick">{{item}}</view>
+    </scroll-view>
+
+    <label class="form-label">就诊人 <text class="req">*</text></label>
+    <picker range="{{patientLabels}}" value="{{form.patientIndex}}" data-field="patient" bindchange="onPicker">
+      <view class="picker-box"><text>{{form.patientName}}</text><text class="muted">▾</text></view>
+    </picker>
+
+    <label class="form-label">备注说明</label>
+    <textarea class="textarea" placeholder="如：需要轮椅协助、代为记录医嘱、指定取号时间等" value="{{form.note}}" data-field="note" bindinput="onInput" />
+  </view>
+
+  <view class="card mt12">
+    <view class="strong" style="font-size:28rpx">费用明细</view>
+    <view class="between mt12"><text class="muted">{{serviceName}}服务费</text><text>¥{{basePrice}}</text></view>
+    <view class="between mt12"><text class="muted">服务加项 / 减免</text><text>{{extraText}} 元</text></view>
+    <view class="divider"></view>
+    <view class="between"><text class="strong">预计费用</text><text class="price" style="font-size:40rpx"><text class="price-small">¥</text>{{price}}</text></view>
+    <view class="muted" style="margin-top:12rpx">演示模式：提交后生成本地订单，不产生真实扣款。</view>
+  </view>
+
+  <button class="btn gradient block mt16 submit-btn" bindtap="submit">确认预约 · ¥{{price}}</button>
+</view>

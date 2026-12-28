@@ -1,0 +1,29 @@
+.option-grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 20rpx;
+}
+.option-tile {
+  width: 48%;
+  box-sizing: border-box;
+  border: 1rpx solid #e6eeee;
+  background: #fbfdfd;
+  border-radius: 16rpx;
+  padding: 20rpx;
+  margin-right: 4%;
+  margin-bottom: 16rpx;
+}
+.option-tile:nth-child(2n) { margin-right: 0; }
+.option-tile.active {
+  border-color: #0d9488;
+  background: #f0faf8;
+  box-shadow: 0 0 0 1rpx #0d9488 inset;
+}
+.chosen-box {
+  background: #f0faf8;
+  border-radius: 16rpx;
+  padding: 20rpx;
+  margin-top: 20rpx;
+  white-space: pre-line;
+}
+.submit-btn { height: 96rpx; font-size: 30rpx; }

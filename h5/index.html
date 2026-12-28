@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>安心陪诊 · 专业就医陪伴</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="phone" id="phone">
+    <div class="statusbar">
+      <span id="clock">09:41</span>
+      <span class="status-icons">
+        <svg viewBox="0 0 20 14" width="17" height="12"><rect x="1" y="9" width="3" height="4" rx="1"/><rect x="6" y="6" width="3" height="7" rx="1"/><rect x="11" y="3" width="3" height="10" rx="1"/><rect x="16" y="1" width="3" height="12" rx="1"/></svg>
+        <svg viewBox="0 0 22 14" width="20" height="12"><path d="M11 13.2 1.2 3.4a14 14 0 0 1 19.6 0L11 13.2Z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M11 10.4 4.2 3.6a9.5 9.5 0 0 1 13.6 0L11 10.4Z"/></svg>
+        <svg viewBox="0 0 26 14" width="24" height="12"><rect x="1" y="2" width="21" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="3.5" y="4.5" width="15" height="5" rx="1"/><rect x="23" y="5" width="2" height="4" rx="1"/></svg>
+      </span>
+    </div>
+    <header class="appbar" id="appbar"></header>
+    <main class="screen" id="content"></main>
+    <nav class="tabbar" id="tabbar"></nav>
+    <div class="toast" id="toast"></div>
+    <div class="modal-mask" id="modal" hidden></div>
+  </div>
+  <div class="side-note" id="side-note">
+    <div class="side-badge">H5 交互原型</div>
+    <h1>安心陪诊</h1>
+    <p>专业就医陪伴服务 App · 移动端完整交互演示</p>
+    <ul>
+      <li>找陪诊师：科室 / 服务 / 评分筛选与收藏</li>
+      <li>在线预约：医院、时段、就诊人、费用明细</li>
+      <li>订单管理：待服务 / 服务中 / 已完成全流程</li>
+      <li>就诊档案：就诊人信息与病历报告记录</li>
+      <li>陪诊师入驻：实名注册申请与审核上架闭环</li>
+    </ul>
+    <div class="side-tip">数据保存在本机浏览器，可随时在「我的」中重置演示数据。</div>
+  </div>
+  <script src="data.js"></script>
+  <script src="store.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

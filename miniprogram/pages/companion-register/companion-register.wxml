@@ -1,0 +1,114 @@
+<view class="page-wrap">
+  <view class="reg-tabs">
+    <button class="reg-tab {{tab === 'form' ? 'active' : ''}}" data-tab="form" bindtap="switchTab">入驻申请</button>
+    <button class="reg-tab {{tab === 'mine' ? 'active' : ''}}" data-tab="mine" bindtap="switchTab">我的申请 ({{registrations.length}})</button>
+  </view>
+
+  <block wx:if="{{tab === 'form'}}">
+    <view class="card intro-card">
+      <view class="strong" style="font-size:30rpx">申请成为安心陪诊师</view>
+      <view class="muted" style="margin-top:10rpx;line-height:1.7">填写实名资料与服务范围，提交后进入审核。演示版可在「我的申请」中模拟审核通过，即可上架到「找陪诊师」并接受预约。</view>
+    </view>
+
+    <view wx:if="{{error}}" class="form-error mt12">{{error}}</view>
+
+    <view class="card mt12">
+      <view class="strong" style="font-size:30rpx">1. 实名信息</view>
+      <label class="form-label">真实姓名 <text class="req">*</text></label>
+      <input class="input" placeholder="请输入身份证上的姓名" maxlength="20" value="{{form.name}}" data-field="name" bindinput="onInput" />
+
+      <label class="form-label">联系手机号 <text class="req">*</text></label>
+      <input class="input" type="number" placeholder="用于服务联系与身份核验" maxlength="11" value="{{form.phone}}" data-field="phone" bindinput="onInput" />
+
+      <label class="form-label">身份证号 <text class="req">*</text></label>
+      <input class="input" placeholder="18 位身份证号，仅保存在本机" maxlength="18" value="{{form.idCard}}" data-field="idCard" bindinput="onInput" />
+
+      <label class="form-label">资质背景 <text class="req">*</text></label>
+      <picker range="{{qualifications}}" value="{{form.qualificationIndex}}" bindchange="onQualificationPicker">
+        <view class="picker-box"><text>{{form.qualification || '请选择资质背景'}}</text><text class="muted">▾</text></view>
+      </picker>
+
+      <view class="row gap12">
+        <view style="flex:1">
+          <label class="form-label">从业年限 <text class="req">*</text></label>
+          <input class="input" type="number" placeholder="0-50" value="{{form.years}}" data-field="years" bindinput="onInput" />
+        </view>
+        <view style="flex:1">
+          <label class="form-label">服务起步价(元) <text class="req">*</text></label>
+          <input class="input" type="number" placeholder="39-999" value="{{form.price}}" data-field="price" bindinput="onInput" />
+        </view>
+      </view>
+    </view>
+
+    <view class="card mt12">
+      <view class="strong" style="font-size:30rpx">2. 服务范围</view>
+      <label class="form-label">服务医院（可多选）<text class="req">*</text></label>
+      <view class="multi-wrap">
+        <view class="multi-chip {{item.selected ? 'active' : ''}}" wx:for="{{hospitals}}" wx:key="name" wx:for-index="idx" data-group="hospitals" data-index="{{idx}}" bindtap="toggleOption">{{item.name}}</view>
+      </view>
+
+      <label class="form-label">擅长科室（可多选）<text class="req">*</text></label>
+      <view class="multi-wrap">
+        <view class="multi-chip {{item.selected ? 'active' : ''}}" wx:for="{{depts}}" wx:key="name" wx:for-index="idx" data-group="depts" data-index="{{idx}}" bindtap="toggleOption">{{item.name}}</view>
+      </view>
+
+      <label class="form-label">可提供服务（可多选）<text class="req">*</text></label>
+      <view class="multi-wrap">
+        <view class="multi-chip {{item.selected ? 'active' : ''}}" wx:for="{{services}}" wx:key="name" wx:for-index="idx" data-group="services" data-index="{{idx}}" bindtap="toggleOption">{{item.name}}</view>
+      </view>
+
+      <label class="form-label">服务介绍（10-200 字）<text class="req">*</text></label>
+      <textarea class="textarea" placeholder="介绍您的医院流程经验、擅长人群与服务特色" maxlength="200" value="{{form.intro}}" data-field="intro" bindinput="onInput" />
+    </view>
+
+    <view class="card mt12" bindtap="toggleAgreement">
+      <view class="row gap12">
+        <view class="checkbox {{form.agreement ? 'checked' : ''}}">{{form.agreement ? '✓' : ''}}</view>
+        <view class="muted" style="flex:1;line-height:1.7">我已阅读并同意《陪诊师入驻服务承诺》：实名信息真实有效、不从事医疗诊断、保护就诊人隐私，并遵守平台服务规范。</view>
+      </view>
+    </view>
+
+    <button class="btn gradient block mt16" bindtap="submit">提交入驻申请</button>
+    <view class="muted" style="text-align:center;margin-top:20rpx">演示版资料仅保存在本机，不上传服务器</view>
+  </block>
+
+  <block wx:else>
+    <view class="card intro-card">
+      <view class="strong" style="font-size:30rpx">我的入驻申请</view>
+      <view class="muted" style="margin-top:10rpx">待审核申请可撤回或模拟审核；审核通过后可在「找陪诊师」中查看并被预约。</view>
+    </view>
+
+    <view class="card reg-item" wx:for="{{registrations}}" wx:key="id">
+      <view class="between">
+        <view class="row gap12">
+          <view class="avatar" style="width:72rpx;height:72rpx;font-size:28rpx;background:#0d9488">{{item.avatarText}}</view>
+          <view>
+            <view class="strong" style="font-size:30rpx">{{item.name}}</view>
+            <view class="muted" style="margin-top:6rpx">{{item.maskedPhone}} · {{item.createdAt}}</view>
+          </view>
+        </view>
+        <text class="status-pill status-{{item.status}}">{{item.statusText}}</text>
+      </view>
+      <view class="divider"></view>
+      <view class="muted">申请编号：{{item.id}}</view>
+      <view class="muted" style="margin-top:8rpx">资质：{{item.qualification}} · {{item.years}}年经验 · ¥{{item.price}} 起</view>
+      <view class="muted" style="margin-top:8rpx">服务医院：{{item.hospitalText}}</view>
+      <view class="muted" style="margin-top:8rpx">擅长科室：{{item.deptText}}</view>
+      <view class="muted" style="margin-top:8rpx">可提供服务：{{item.serviceText}}</view>
+      <view class="muted" style="margin-top:8rpx">证件核验：{{item.idCardMasked}}</view>
+      <view class="row gap12" style="margin-top:24rpx">
+        <button wx:if="{{item.canWithdraw}}" class="btn sm warn" data-id="{{item.id}}" bindtap="withdraw">撤回申请</button>
+        <button wx:if="{{item.canApprove}}" class="btn sm gradient" data-id="{{item.id}}" bindtap="approve">模拟审核通过</button>
+        <button wx:if="{{item.companionId}}" class="btn sm line" data-id="{{item.companionId}}" bindtap="viewCompanion">查看陪诊主页</button>
+      </view>
+    </view>
+
+    <view wx:if="{{registrations.length === 0}}" class="empty-box">
+      <text style="font-size:60rpx;display:block;margin-bottom:16rpx">📝</text>
+      暂无入驻申请，快来加入安心陪诊吧
+      <button class="btn sm gradient block mt16" bindtap="switchTab" data-tab="form">去填写申请</button>
+    </view>
+
+    <button wx:if="{{registrations.length > 0}}" class="btn line block mt16" bindtap="goCompanions">前往找陪诊师</button>
+  </block>
+</view>

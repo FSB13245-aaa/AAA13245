@@ -1,0 +1,84 @@
+<view class="page-wrap">
+  <view class="hero">
+    <view class="hero-kicker">专业就医陪伴 · 让家人放心</view>
+    <view class="hero-title">有人陪同，就医更安心</view>
+    <view class="hero-desc">三甲经验的陪诊师，陪同挂号、排队、检查、取药与记录医嘱</view>
+    <button class="hero-cta" bindtap="goBooking" data-service="half_day">立即预约陪诊 →</button>
+    <view class="hero-stats">
+      <view class="hero-stat"><text class="hero-stat-num">1500+</text>服务人次</view>
+      <view class="hero-stat"><text class="hero-stat-num">4.9★</text>用户评分</view>
+      <view class="hero-stat"><text class="hero-stat-num">5 家</text>覆盖医院</view>
+    </view>
+  </view>
+
+  <view class="quick-grid">
+    <view class="quick-item" wx:for="{{quick}}" wx:key="key" bindtap="goBooking" data-service="{{item.key}}">
+      <view class="quick-icon {{item.cls}}">{{item.icon}}</view>
+      <text>{{item.name}}</text>
+    </view>
+  </view>
+
+  <block wx:if="{{nextOrder}}">
+    <view class="section-head">
+      <text class="section-title">即将到来的服务</text>
+      <button class="more" bindtap="goTab" data-tab="orders">全部订单 ›</button>
+    </view>
+    <view class="card order-card" bindtap="goOrder" data-id="{{nextOrder.id}}">
+      <view class="between">
+        <text class="muted">订单 {{nextOrder.id}}</text>
+        <text class="status-pill {{nextOrder.statusClass}}">{{nextOrder.statusLabel}}</text>
+      </view>
+      <view class="row gap12" style="margin:24rpx 0 20rpx">
+        <view class="avatar" style="width:80rpx;height:80rpx;font-size:32rpx;background:{{nextOrder.companionColor}}">{{nextOrder.companionAvatar}}</view>
+        <view style="flex:1">
+          <view class="strong" style="font-size:30rpx">{{nextOrder.serviceName}} · {{nextOrder.companionName}}</view>
+          <view class="muted" style="margin-top:6rpx">{{nextOrder.hospital}} {{nextOrder.department}}</view>
+          <view class="muted" style="margin-top:4rpx">{{nextOrder.date}} {{nextOrder.slot}}</view>
+        </view>
+      </view>
+      <view class="between" style="border-top:1rpx dashed #e6eeee;padding-top:20rpx">
+        <text class="muted">就诊人 {{nextOrder.patientName}}</text>
+        <text class="price"><text class="price-small">¥</text>{{nextOrder.price}}</text>
+      </view>
+    </view>
+  </block>
+
+  <view class="section-head">
+    <text class="section-title">甄选陪诊师</text>
+    <button class="more" bindtap="goTab" data-tab="companions">查看更多 ›</button>
+  </view>
+  <view class="card comp-card" wx:for="{{picks}}" wx:key="id" bindtap="goCompanion" data-id="{{item.id}}">
+    <view class="between">
+      <view class="row gap12">
+        <view class="avatar" style="background:{{item.color}}">{{item.avatar}}</view>
+        <view>
+          <view class="strong" style="font-size:30rpx">{{item.name}}</view>
+          <view class="muted" style="margin-top:6rpx">{{item.title}} · {{item.years}}年经验</view>
+        </view>
+      </view>
+      <text class="fav-btn {{item.fav ? 'on' : ''}}" catchtap="toggleFav" data-id="{{item.id}}">♥</text>
+    </view>
+    <view style="margin:18rpx 0 10rpx">
+      <text class="tag" wx:for="{{item.tags}}" wx:for-item="t" wx:key="*this">{{t}}</text>
+    </view>
+    <view class="between">
+      <view class="row gap12 muted">
+        <text class="stars">★ {{item.rating}}</text>
+        <text>已服务 {{item.visits}} 次</text>
+      </view>
+      <text class="price"><text class="price-small">¥</text>{{item.price}}<text class="price-small"> 起</text></text>
+    </view>
+  </view>
+
+  <view class="section-head"><text class="section-title">服务保障</text></view>
+  <view class="card row" style="justify-content:space-around;text-align:center;padding:32rpx 8rpx">
+    <view style="flex:1"><view style="font-size:40rpx">🛡️</view><view class="strong" style="font-size:24rpx;margin-top:8rpx">实名认证</view><view class="muted">背景核验</view></view>
+    <view style="flex:1"><view style="font-size:40rpx">📋</view><view class="strong" style="font-size:24rpx;margin-top:8rpx">医嘱记录</view><view class="muted">报告回传</view></view>
+    <view style="flex:1"><view style="font-size:40rpx">💬</view><view class="strong" style="font-size:24rpx;margin-top:8rpx">全程可联</view><view class="muted">进度同步</view></view>
+  </view>
+
+  <view class="card mt12 tip-card">
+    <view class="strong" style="font-size:26rpx;color:#b45309">就诊小贴士</view>
+    <view class="muted" style="margin-top:10rpx;line-height:1.7">初诊建议提前 20 分钟到院，携带身份证、医保卡与既往病历；如需空腹检查，请提前确认预约时段。</view>
+  </view>
+</view>

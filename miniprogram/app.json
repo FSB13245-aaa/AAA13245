@@ -1,0 +1,55 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/companions/companions",
+    "pages/companion-detail/companion-detail",
+    "pages/booking/booking",
+    "pages/orders/orders",
+    "pages/order-detail/order-detail",
+    "pages/patients/patients",
+    "pages/companion-register/companion-register",
+    "pages/profile/profile"
+  ],
+  "window": {
+    "navigationBarTitleText": "安心陪诊",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f4f8f8",
+    "backgroundTextStyle": "light"
+  },
+  "tabBar": {
+    "color": "#94a3a8",
+    "selectedColor": "#0d9488",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "首页",
+        "iconPath": "assets/tab/home.png",
+        "selectedIconPath": "assets/tab/home-active.png"
+      },
+      {
+        "pagePath": "pages/companions/companions",
+        "text": "找陪诊",
+        "iconPath": "assets/tab/companion.png",
+        "selectedIconPath": "assets/tab/companion-active.png"
+      },
+      {
+        "pagePath": "pages/orders/orders",
+        "text": "订单",
+        "iconPath": "assets/tab/order.png",
+        "selectedIconPath": "assets/tab/order-active.png"
+      },
+      {
+        "pagePath": "pages/profile/profile",
+        "text": "我的",
+        "iconPath": "assets/tab/profile.png",
+        "selectedIconPath": "assets/tab/profile-active.png"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}
