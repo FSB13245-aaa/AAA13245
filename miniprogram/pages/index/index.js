@@ -8,6 +8,10 @@ const STATUS = {
   cancelled: { label: '已取消', cls: 'status-cancelled' },
 };
 
+function messageOf(error) {
+  return (error && error.message) || '云服务暂时不可用，请稍后重试';
+}
+
 Page({
   data: {
     quick: [
@@ -20,18 +24,28 @@ Page({
     picks: [],
   },
 
-  onShow() {
-    this.load();
+  async onShow() {
+    await this.load();
   },
 
-  load() {
-    const orders = (S.getOrders().data || []).map(o => {
+  async load() {
+    const ordersRes = await S.getOrders();
+    if (ordersRes.error) {
+      wx.showToast({ title: messageOf(ordersRes.error), icon: 'none' });
+      return;
+    }
+    const favRes = await S.getFavorites();
+    if (favRes.error) {
+      wx.showToast({ title: messageOf(favRes.error), icon: 'none' });
+      return;
+    }
+    const orders = (ordersRes.data || []).map(o => {
       const st = STATUS[o.status] || STATUS.pending;
       return Object.assign({}, o, { statusLabel: st.label, statusClass: st.cls });
     });
     const upcoming = orders.filter(o => o.status === 'pending' || o.status === 'active')
       .sort((a, b) => a.date.localeCompare(b.date));
-    const fav = S.getFavorites();
+    const fav = favRes.data || [];
     const picks = D.COMPANIONS.slice(0, 3).map(c =>
       Object.assign({}, c, { fav: fav.indexOf(c.id) >= 0 })
     );
@@ -54,8 +68,12 @@ Page({
     wx.navigateTo({ url: '/pages/order-detail/order-detail?id=' + event.currentTarget.dataset.id });
   },
 
-  toggleFav(event) {
-    S.toggleFavorite(event.currentTarget.dataset.id);
-    this.load();
+  async toggleFav(event) {
+    const res = await S.toggleFavorite(event.currentTarget.dataset.id);
+    if (res.error) {
+      wx.showToast({ title: messageOf(res.error), icon: 'none' });
+      return;
+    }
+    await this.load();
   },
 });

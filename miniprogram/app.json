@@ -1,5 +1,6 @@
 {
   "pages": [
+    "pages/login/login",
     "pages/index/index",
     "pages/companions/companions",
     "pages/companion-detail/companion-detail",
@@ -8,6 +9,7 @@
     "pages/order-detail/order-detail",
     "pages/patients/patients",
     "pages/companion-register/companion-register",
+    "pages/admin/admin",
     "pages/profile/profile"
   ],
   "window": {

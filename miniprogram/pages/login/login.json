@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "登录安心陪诊",
+  "usingComponents": {
+    "login-panel": "/components/login-panel/login-panel"
+  }
+}

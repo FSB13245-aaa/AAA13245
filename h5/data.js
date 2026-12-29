@@ -82,7 +82,70 @@ const SERVICE_TYPES = [
   { key: 'medicine', name: '送药上门', desc: '代取药品并配送到家', extra: -80, icon: 'med' },
 ];
 
-const HOSPITALS = ['市第一人民医院', '市中心医院', '市妇幼保健院', '市中医院', '市肿瘤医院'];
+const HOSPITAL_GROUPS = [
+  {
+    city: '本地演示医院',
+    hospitals: ['市第一人民医院', '市中心医院', '市妇幼保健院', '市中医院', '市肿瘤医院'],
+  },
+  {
+    city: '重庆',
+    hospitals: [
+      '重庆医科大学附属第一医院',
+      '重庆医科大学附属第二医院',
+      '重庆医科大学附属儿童医院',
+      '陆军军医大学第一附属医院（西南医院）',
+      '陆军军医大学第二附属医院（新桥医院）',
+      '重庆市人民医院',
+      '重庆大学附属肿瘤医院',
+      '重庆市妇幼保健院',
+      '重庆市中医院',
+    ],
+  },
+  {
+    city: '广州',
+    hospitals: [
+      '中山大学附属第一医院',
+      '中山大学孙逸仙纪念医院',
+      '中山大学附属第三医院',
+      '中山大学肿瘤防治中心',
+      '广东省人民医院',
+      '南方医科大学南方医院',
+      '广州医科大学附属第一医院',
+      '广州市第一人民医院',
+      '广州市妇女儿童医疗中心',
+      '广东省妇幼保健院',
+    ],
+  },
+  {
+    city: '成都',
+    hospitals: [
+      '四川大学华西医院',
+      '四川大学华西第二医院',
+      '四川大学华西口腔医院',
+      '四川省人民医院',
+      '西部战区总医院',
+      '成都市第三人民医院',
+      '成都市中西医结合医院',
+      '成都市妇女儿童中心医院',
+      '成都中医药大学附属医院',
+    ],
+  },
+  {
+    city: '贵州（贵阳 / 遵义）',
+    hospitals: [
+      '贵州省人民医院',
+      '贵州医科大学附属医院',
+      '贵州医科大学附属肿瘤医院',
+      '遵义医科大学附属医院',
+      '贵州中医药大学第一附属医院',
+      '贵阳市第一人民医院',
+      '贵州省妇幼保健院',
+      '贵阳市妇幼保健院',
+    ],
+  },
+];
+
+const HOSPITALS = HOSPITAL_GROUPS.reduce((all, group) => all.concat(group.hospitals), []);
 const DEPARTMENTS = ['内科', '心内科', '外科', '骨科', '妇产科', '儿科', '眼科', '中医科', '肿瘤科', '全科'];
 const TIME_SLOTS = ['08:00-12:00 上午', '13:30-17:30 下午', '08:00-17:30 全天'];
 
@@ -153,7 +216,10 @@ const REGISTER_STATUS = {
   approved: '已上架',
   withdrawn: '已撤回',
   rejected: '已驳回',
+  removed: '已下架',
 };
+
+const ADMIN_CODE = 'ANXIN-ADMIN-2026';
 
 const REGISTER_COLORS = ['#0d9488', '#2563eb', '#e8797a', '#d97706', '#7c3aed', '#0f766e'];
 
@@ -174,6 +240,7 @@ function validateIdCard(id) {
 var PZData = {
   COMPANIONS,
   SERVICE_TYPES,
+  HOSPITAL_GROUPS,
   HOSPITALS,
   DEPARTMENTS,
   TIME_SLOTS,
@@ -182,6 +249,7 @@ var PZData = {
   REGISTER_QUALIFICATIONS,
   REGISTER_STATUS,
   REGISTER_COLORS,
+  ADMIN_CODE,
   validatePhone,
   validateIdCard,
   defaultOrders,

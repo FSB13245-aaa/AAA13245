@@ -1,0 +1,7 @@
+[
+  { "Email": "邮箱验证码登录与注册" },
+  { "PhoneNumber": "入驻申请与就诊人联系" },
+  { "EXIDNumber": "陪诊师实名资质核验" },
+  { "EXOrderInfo": "预约陪诊服务与订单追踪" },
+  { "EXUserPublishContent": "展示入驻陪诊师的服务介绍" }
+]

@@ -7,6 +7,10 @@ const STATUS = {
   cancelled: { label: '已取消', cls: 'status-cancelled' },
 };
 
+function messageOf(error) {
+  return (error && error.message) || '云服务暂时不可用，请稍后重试';
+}
+
 Page({
   data: { order: null, info: [] },
 
@@ -14,14 +18,14 @@ Page({
     this.id = options.id;
   },
 
-  onShow() {
-    this.load();
+  async onShow() {
+    await this.load();
   },
 
-  load() {
-    const res = S.getOrder(this.id);
+  async load() {
+    const res = await S.getOrder(this.id);
     if (res.error) {
-      wx.showToast({ title: res.error, icon: 'none' });
+      wx.showToast({ title: messageOf(res.error), icon: 'none' });
       return;
     }
     const o = res.data;
@@ -41,24 +45,37 @@ Page({
     });
   },
 
-  advance() {
-    const o = S.getOrder(this.id).data;
+  async advance() {
+    const res = await S.getOrder(this.id);
+    if (res.error || !res.data) {
+      wx.showToast({ title: messageOf(res.error), icon: 'none' });
+      return;
+    }
+    const o = res.data;
     const next = o.status === 'pending' ? 'active' : o.status === 'active' ? 'done' : null;
     if (!next) return;
-    S.setOrderStatus(this.id, next);
+    const updated = await S.setOrderStatus(this.id, next);
+    if (updated.error) {
+      wx.showToast({ title: messageOf(updated.error), icon: 'none' });
+      return;
+    }
     wx.showToast({ title: next === 'active' ? '已开始服务' : '服务已完成', icon: 'success' });
-    this.load();
+    await this.load();
   },
 
   confirmCancel() {
     wx.showModal({
       title: '确认取消订单',
       content: '取消后本次预约将失效。',
-      success: res => {
+      success: async res => {
         if (res.confirm) {
-          S.setOrderStatus(this.id, 'cancelled');
+          const out = await S.setOrderStatus(this.id, 'cancelled');
+          if (out.error) {
+            wx.showToast({ title: messageOf(out.error), icon: 'none' });
+            return;
+          }
           wx.showToast({ title: '订单已取消', icon: 'none' });
-          this.load();
+          await this.load();
         }
       },
     });

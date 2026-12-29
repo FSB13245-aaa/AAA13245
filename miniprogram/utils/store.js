@@ -1,62 +1,143 @@
 const D = require('./data');
+const { cloud } = require('./cloud');
+const { createTableAccess } = require('./workbuddy-data-access');
 
-const KEYS = {
-  orders: 'pz_orders_v1',
-  patients: 'pz_patients_v1',
-  reports: 'pz_reports_v1',
-  profile: 'pz_profile_v1',
-  favorites: 'pz_favorites_v1',
-  registrations: 'pz_companion_registrations_v1',
-  customCompanions: 'pz_companions_custom_v1',
-};
+function err(message, code) {
+  return { data: null, error: { code: code || 'CLOUD_ERROR', message } };
+}
 
-function read(key, fallback) {
+async function requireSession() {
   try {
-    const v = wx.getStorageSync(key);
-    return v === '' || v === null || v === undefined ? fallback : v;
-  } catch (_) {
-    return fallback;
+    const res = await cloud.auth.getSession();
+    if (res.error) return err(res.error.message || '登录状态获取失败，请重新登录', 'AUTH_ERROR');
+    if (!res.data) return err('请先登录后再使用', 'SIGN_IN_REQUIRED');
+    return { data: res.data, error: null };
+  } catch (e) {
+    return err((e && e.message) || '网络异常，请稍后重试', 'NETWORK_ERROR');
   }
 }
 
-function write(key, value) {
+function fail(e, fallback) {
+  if (e && e.error) return { data: null, error: e.error };
+  return err((e && e.message) || fallback || '云服务暂时不可用');
+}
+
+function normalizeError(e, fallback) {
+  if (e && e.error) return e.error;
+  return { code: 'CLOUD_ERROR', message: (e && e.message) || fallback || '云服务暂时不可用' };
+}
+
+const ordersTable = createTableAccess(cloud, {
+  table: 'pz_orders',
+  columns: ['id', 'payload', 'status', 'created_at'],
+  fromRow: r => r.payload,
+  toRow: p => ({ id: p.id, payload: p, status: p.status || 'pending' }),
+  orderBy: { column: 'created_at', ascending: false },
+});
+
+const patientsTable = createTableAccess(cloud, {
+  table: 'pz_patients',
+  columns: ['id', 'payload', 'created_at'],
+  fromRow: r => r.payload,
+  toRow: p => ({ id: p.id, payload: p }),
+  orderBy: { column: 'created_at', ascending: true },
+});
+
+const reportsTable = createTableAccess(cloud, {
+  table: 'pz_reports',
+  columns: ['id', 'payload', 'created_at'],
+  fromRow: r => r.payload,
+  toRow: p => ({ id: p.id, payload: p }),
+  orderBy: { column: 'created_at', ascending: false },
+});
+
+const registrationsTable = createTableAccess(cloud, {
+  table: 'pz_registrations',
+  columns: ['id', 'payload', 'status', 'phone', 'created_at'],
+  fromRow: r => r.payload,
+  toRow: p => ({ id: p.id, payload: p, status: p.status, phone: p.phone }),
+  orderBy: { column: 'created_at', ascending: false },
+});
+
+const companionsTable = createTableAccess(cloud, {
+  table: 'pz_companions',
+  columns: ['id', 'payload', 'status', 'created_at'],
+  fromRow: r => r.payload,
+  toRow: p => ({ id: p.id, payload: p, status: p.status || 'published' }),
+  orderBy: { column: 'created_at', ascending: false },
+});
+
+async function isAdmin() {
+  const auth = await requireSession();
+  if (auth.error) return auth;
   try {
-    wx.setStorageSync(key, value);
-    return { data: value, error: null };
-  } catch (_) {
-    return { data: null, error: '本地存储写入失败' };
+    const res = await cloud.database.from('pz_admins').select('owner_id').eq('owner_id', auth.data.user.id).maybeSingle();
+    if (res.error) return { data: false, error: res.error };
+    return { data: !!res.data, error: null };
+  } catch (e) {
+    return fail(e, '管理员身份校验失败');
   }
 }
 
-function getCustomCompanions() {
-  const list = read(KEYS.customCompanions, []);
-  return Array.isArray(list) ? list : [];
-}
-
-function getCompanions() {
-  return { data: D.COMPANIONS.concat(getCustomCompanions()), error: null };
-}
-
-function getCompanion(id) {
-  const res = getCompanions();
-  const item = res.data.find(c => c.id === id) || null;
-  return { data: item, error: item ? null : '未找到陪诊师' };
-}
-
-function getOrders() {
-  const list = read(KEYS.orders, null);
-  if (list === null) {
-    const seed = D.defaultOrders();
-    write(KEYS.orders, seed);
-    return { data: seed, error: null };
+async function claimAdmin(code) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  try {
+    const res = await cloud.database.rpc('claim_pz_admin', { p_code: String(code || '').trim() });
+    if (res.error) return { data: null, error: normalizeError(res, '激活失败') };
+    return { data: true, error: null };
+  } catch (e) {
+    return fail(e, '激活失败');
   }
-  return { data: Array.isArray(list) ? list : [], error: null };
 }
 
-function getOrder(id) {
-  const res = getOrders();
+async function getHiddenCompanionIds() {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  try {
+    const res = await cloud.database.from('pz_hidden_companions').select('id');
+    if (res.error) return { data: [], error: res.error };
+    return { data: (res.data || []).map(r => r.id), error: null };
+  } catch (e) {
+    return fail(e, '陪诊师列表读取失败');
+  }
+}
+
+async function getCustomCompanions() {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  return companionsTable.list();
+}
+
+async function getCompanions(options) {
+  const includeHidden = options && options.includeHidden === true;
+  const custom = await getCustomCompanions();
+  if (custom.error) return custom;
+  const hidden = includeHidden ? { data: [] } : await getHiddenCompanionIds();
+  if (hidden.error) return hidden;
+  const blocked = hidden.data || [];
+  const all = D.COMPANIONS.concat(custom.data || []);
+  return { data: includeHidden ? all : all.filter(c => blocked.indexOf(c.id) < 0), error: null };
+}
+
+async function getCompanion(id) {
+  const res = await getCompanions();
+  if (res.error) return res;
+  const item = (res.data || []).find(c => c.id === id) || null;
+  return { data: item, error: item ? null : { code: 'NOT_FOUND', message: '未找到陪诊师' } };
+}
+
+async function getOrders() {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  return ordersTable.list();
+}
+
+async function getOrder(id) {
+  const res = await getOrders();
+  if (res.error) return res;
   const item = (res.data || []).find(o => o.id === id) || null;
-  return { data: item, error: item ? null : '未找到该订单' };
+  return { data: item, error: item ? null : { code: 'NOT_FOUND', message: '未找到该订单' } };
 }
 
 function calcPrice(companion, serviceKey) {
@@ -69,13 +150,13 @@ function nowText() {
   return D.dateStr(0) + ' ' + D.pad(d.getHours()) + ':' + D.pad(d.getMinutes());
 }
 
-function createOrder(payload) {
-  const companionRes = getCompanion(payload.companionId);
-  if (companionRes.error) return { data: null, error: companionRes.error };
+async function createOrder(payload) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  const companionRes = await getCompanion(payload.companionId);
+  if (companionRes.error) return companionRes;
   const companion = companionRes.data;
   const svc = D.SERVICE_TYPES.find(s => s.key === payload.serviceKey) || D.SERVICE_TYPES[0];
-  const ordersRes = getOrders();
-  if (ordersRes.error) return { data: null, error: ordersRes.error };
 
   const order = {
     id: 'OZ' + D.dateStr(0).replace(/-/g, '') + D.pad(Date.now() % 1000) + (Date.now() % 10),
@@ -101,23 +182,18 @@ function createOrder(payload) {
       { time: '', text: '服务完成，报告已回传', done: false },
     ],
   };
-
-  const next = [order].concat(ordersRes.data || []);
-  const saved = write(KEYS.orders, next);
-  return saved.error ? saved : { data: order, error: null };
+  return ordersTable.create(order);
 }
 
-function setOrderStatus(id, status) {
-  const res = getOrders();
-  if (res.error) return { data: null, error: res.error };
-  const list = res.data || [];
-  const idx = list.findIndex(o => o.id === id);
-  if (idx < 0) return { data: null, error: '订单不存在' };
-
-  const order = list[idx];
+async function setOrderStatus(id, status) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  const res = await getOrder(id);
+  if (res.error) return res;
+  const order = Object.assign({}, res.data);
   const now = nowText();
   const targetStep = { pending: 1, active: 2, done: 3, cancelled: -1 }[status];
-  if (targetStep === undefined) return { data: null, error: '未知状态' };
+  if (targetStep === undefined) return err('未知状态', 'INVALID_STATUS');
 
   order.status = status;
   if (status === 'cancelled') {
@@ -130,77 +206,110 @@ function setOrderStatus(id, status) {
       return t;
     });
   }
-
-  const saved = write(KEYS.orders, list);
-  return saved.error ? saved : { data: order, error: null };
+  return ordersTable.update(id, { payload: order, status });
 }
 
-function getPatients() {
-  const list = read(KEYS.patients, null);
-  if (list === null) {
-    write(KEYS.patients, D.DEFAULT_PATIENTS);
-    return { data: D.DEFAULT_PATIENTS, error: null };
-  }
-  return { data: Array.isArray(list) ? list : [], error: null };
+async function getPatients() {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  return patientsTable.list();
 }
 
-function addPatient(patient) {
-  const res = getPatients();
+async function addPatient(patient) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
   const item = {
     id: 'p' + Date.now(),
-    name: patient.name.trim(),
+    name: String(patient.name || '').trim(),
     gender: patient.gender,
     age: Number(patient.age) || 0,
-    phone: patient.phone ? patient.phone.trim() : '',
-    history: patient.history ? patient.history.trim() : '无',
-    allergy: patient.allergy ? patient.allergy.trim() : '无',
+    phone: patient.phone ? String(patient.phone).trim() : '',
+    history: patient.history ? String(patient.history).trim() : '无',
+    allergy: patient.allergy ? String(patient.allergy).trim() : '无',
     relation: patient.relation || '家人',
   };
-  const next = (res.data || []).concat(item);
-  const saved = write(KEYS.patients, next);
-  return saved.error ? saved : { data: item, error: null };
+  return patientsTable.create(item);
 }
 
-function getReports() {
-  const list = read(KEYS.reports, null);
-  if (list === null) {
-    write(KEYS.reports, D.DEFAULT_REPORTS);
-    return { data: D.DEFAULT_REPORTS, error: null };
-  }
-  return { data: Array.isArray(list) ? list : [], error: null };
+async function getReports() {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  return reportsTable.list();
 }
 
-function addReport(report) {
-  const res = getReports();
+async function addReport(report) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
   const item = {
     id: 'r' + Date.now(),
-    title: report.title.trim(),
+    title: String(report.title || '').trim(),
     patient: report.patient,
     hospital: report.hospital,
     date: D.dateStr(0),
-    note: report.note ? report.note.trim() : '',
+    note: report.note ? String(report.note).trim() : '',
   };
-  const saved = write(KEYS.reports, [item].concat(res.data || []));
-  return saved.error ? saved : { data: item, error: null };
+  return reportsTable.create(item);
 }
 
-function getProfile() {
-  return read(KEYS.profile, { nickname: '安心用户', member: '健康守护会员', phone: '138****6612' });
+const DEFAULT_PROFILE = { nickname: '安心用户', member: '健康守护会员', phone: '' };
+
+async function getProfile() {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  try {
+    const res = await cloud.database.from('pz_profile').select('payload').maybeSingle();
+    if (res.error) return { data: null, error: res.error };
+    return { data: (res.data && res.data.payload) || DEFAULT_PROFILE, error: null };
+  } catch (e) {
+    return fail(e, '资料读取失败');
+  }
 }
 
-function setProfile(profile) {
-  return write(KEYS.profile, profile);
+async function setProfile(profile) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  try {
+    const res = await cloud.database.from('pz_profile')
+      .upsert({ payload: profile, updated_at: new Date().toISOString() }, { onConflict: 'owner_id' })
+      .select('payload');
+    if (res.error) return { data: null, error: res.error };
+    return { data: profile, error: null };
+  } catch (e) {
+    return fail(e, '资料保存失败');
+  }
 }
 
-function getFavorites() {
-  return read(KEYS.favorites, ['c1', 'c4']);
+async function getFavorites() {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  try {
+    const res = await cloud.database.from('pz_favorites').select('companion_id');
+    if (res.error) return { data: [], error: res.error };
+    return { data: (res.data || []).map(r => r.companion_id), error: null };
+  } catch (e) {
+    return fail(e, '收藏读取失败');
+  }
 }
 
-function toggleFavorite(id) {
-  const list = getFavorites();
-  const next = list.indexOf(id) >= 0 ? list.filter(x => x !== id) : list.concat(id);
-  const saved = write(KEYS.favorites, next);
-  return saved.error ? saved : { data: next, error: null };
+async function toggleFavorite(id) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  const res = await getFavorites();
+  if (res.error) return res;
+  const list = res.data || [];
+  const exists = list.indexOf(id) >= 0;
+  try {
+    if (exists) {
+      const removed = await cloud.database.from('pz_favorites').delete().eq('companion_id', id).select();
+      if (removed.error) return { data: null, error: removed.error };
+      return { data: list.filter(x => x !== id), error: null };
+    }
+    const added = await cloud.database.from('pz_favorites').insert({ companion_id: id }).select();
+    if (added.error) return { data: null, error: added.error };
+    return { data: list.concat(id), error: null };
+  } catch (e) {
+    return fail(e, '收藏操作失败');
+  }
 }
 
 function normalizeList(value) {
@@ -209,12 +318,30 @@ function normalizeList(value) {
   return [];
 }
 
-function getRegistrations() {
-  const list = read(KEYS.registrations, []);
-  return { data: Array.isArray(list) ? list : [], error: null };
+async function getRegistrations() {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  return registrationsTable.list();
 }
 
-function submitCompanionRegistration(payload) {
+async function getMyRegistrations() {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  try {
+    const res = await cloud.database.from('pz_registrations')
+      .select('id, payload, status, phone, created_at')
+      .eq('owner_id', auth.data.user.id)
+      .order('created_at', { ascending: false });
+    if (res.error) return { data: [], error: res.error };
+    return { data: (res.data || []).map(r => r.payload), error: null };
+  } catch (e) {
+    return fail(e, '申请记录读取失败');
+  }
+}
+
+async function submitCompanionRegistration(payload) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
   const p = payload || {};
   const name = String(p.name || '').trim();
   const phone = String(p.phone || '').trim();
@@ -227,22 +354,22 @@ function submitCompanionRegistration(payload) {
   const services = normalizeList(p.services);
   const intro = String(p.intro || '').trim();
 
-  if (name.length < 2 || name.length > 20) return { data: null, error: '请填写 2-20 个字的真实姓名' };
-  if (!D.validatePhone(phone)) return { data: null, error: '请输入正确的 11 位手机号' };
-  if (!D.validateIdCard(idCard)) return { data: null, error: '请输入正确的 18 位身份证号' };
-  if (D.REGISTER_QUALIFICATIONS.indexOf(qualification) < 0) return { data: null, error: '请选择资质背景' };
-  if (!Number.isInteger(years) || years < 0 || years > 50) return { data: null, error: '从业年限须为 0-50 的整数' };
-  if (!Number.isFinite(price) || price < 39 || price > 999) return { data: null, error: '服务起步价须在 39-999 元之间' };
-  if (!hospitals.length) return { data: null, error: '请至少选择一家服务医院' };
-  if (!depts.length) return { data: null, error: '请至少选择一个擅长科室' };
-  if (!services.length) return { data: null, error: '请至少选择一项可提供服务' };
-  if (intro.length < 10 || intro.length > 200) return { data: null, error: '服务介绍请填写 10-200 个字' };
-  if (!p.agreement) return { data: null, error: '请先阅读并同意入驻服务承诺' };
+  if (name.length < 2 || name.length > 20) return err('请填写 2-20 个字的真实姓名', 'VALIDATION');
+  if (!D.validatePhone(phone)) return err('请输入正确的 11 位手机号', 'VALIDATION');
+  if (!D.validateIdCard(idCard)) return err('请输入正确的 18 位身份证号', 'VALIDATION');
+  if (D.REGISTER_QUALIFICATIONS.indexOf(qualification) < 0) return err('请选择资质背景', 'VALIDATION');
+  if (!Number.isInteger(years) || years < 0 || years > 50) return err('从业年限须为 0-50 的整数', 'VALIDATION');
+  if (!Number.isFinite(price) || price < 39 || price > 999) return err('服务起步价须在 39-999 元之间', 'VALIDATION');
+  if (!hospitals.length) return err('请至少选择一家服务医院', 'VALIDATION');
+  if (!depts.length) return err('请至少选择一个擅长科室', 'VALIDATION');
+  if (!services.length) return err('请至少选择一项可提供服务', 'VALIDATION');
+  if (intro.length < 10 || intro.length > 200) return err('服务介绍请填写 10-200 个字', 'VALIDATION');
+  if (!p.agreement) return err('请先阅读并同意入驻服务承诺', 'VALIDATION');
 
-  const res = getRegistrations();
+  const res = await getRegistrations();
   if (res.error) return res;
   const active = (res.data || []).filter(r => r.status === 'pending' || r.status === 'approved');
-  if (active.some(r => r.phone === phone)) return { data: null, error: '该手机号已提交入驻申请，请勿重复注册' };
+  if (active.some(r => r.phone === phone)) return err('该手机号已提交入驻申请，请勿重复注册', 'DUPLICATE');
 
   const item = {
     id: 'CR' + D.dateStr(0).replace(/-/g, '') + D.pad(Date.now() % 1000) + (Date.now() % 10),
@@ -262,66 +389,86 @@ function submitCompanionRegistration(payload) {
     createdAt: nowText(),
     reviewedAt: '',
   };
-  const saved = write(KEYS.registrations, [item].concat(res.data || []));
-  return saved.error ? saved : { data: item, error: null };
+  return registrationsTable.create(item);
 }
 
-function withdrawRegistration(id) {
-  const res = getRegistrations();
+async function withdrawRegistration(id) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  const res = await getRegistrations();
   if (res.error) return res;
-  const list = res.data || [];
-  const idx = list.findIndex(r => r.id === id);
-  if (idx < 0) return { data: null, error: '申请记录不存在' };
-  if (list[idx].status !== 'pending') return { data: null, error: '仅待审核的申请可撤回' };
-  list[idx].status = 'withdrawn';
-  list[idx].reviewedAt = nowText();
-  const saved = write(KEYS.registrations, list);
-  return saved.error ? saved : { data: list[idx], error: null };
+  const item = (res.data || []).find(r => r.id === id);
+  if (!item) return err('申请记录不存在', 'NOT_FOUND');
+  if (item.status !== 'pending') return err('仅待审核的申请可撤回', 'INVALID_STATUS');
+  item.status = 'withdrawn';
+  item.reviewedAt = nowText();
+  return registrationsTable.update(id, { payload: item, status: item.status, phone: item.phone });
 }
 
-function approveRegistration(id) {
-  const res = getRegistrations();
-  if (res.error) return res;
-  const list = res.data || [];
-  const idx = list.findIndex(r => r.id === id);
-  if (idx < 0) return { data: null, error: '申请记录不存在' };
-  if (list[idx].status !== 'pending') return { data: null, error: '仅待审核的申请可模拟审核' };
-  const reg = list[idx];
-  reg.status = 'approved';
-  reg.reviewedAt = nowText();
-
-  const custom = getCustomCompanions();
-  const companion = {
-    id: 'cr' + reg.id.slice(2),
-    name: reg.name,
-    title: reg.qualification + ' · 认证陪诊师',
-    avatar: Array.from(reg.name)[0] || '陪',
-    color: D.REGISTER_COLORS[(D.COMPANIONS.length + custom.length) % D.REGISTER_COLORS.length],
-    rating: 5.0,
-    visits: 0,
-    price: reg.price,
-    years: reg.years,
-    city: reg.hospitals.join(' / '),
-    depts: reg.depts,
-    tags: [reg.qualification, '新入驻认证', reg.services[0]],
-    intro: reg.intro,
-    services: reg.services,
-    reviews: [],
-    registrationId: reg.id,
-    verified: true,
-  };
-  const savedReg = write(KEYS.registrations, list);
-  if (savedReg.error) return savedReg;
-  const savedComp = write(KEYS.customCompanions, [companion].concat(custom));
-  if (savedComp.error) return savedComp;
-  return { data: companion, error: null };
+async function approveRegistration(id) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  try {
+    const res = await cloud.database.rpc('admin_approve_registration', { p_id: id });
+    if (res.error) return { data: null, error: normalizeError(res, '审核失败') };
+    return { data: res.data, error: null };
+  } catch (e) {
+    return fail(e, '审核失败');
+  }
 }
 
-function resetDemo() {
-  [KEYS.orders, KEYS.patients, KEYS.reports, KEYS.profile, KEYS.favorites,
-    KEYS.registrations, KEYS.customCompanions].forEach(k => {
-    try { wx.removeStorageSync(k); } catch (_) {}
-  });
+async function rejectRegistration(id, reason) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  try {
+    const res = await cloud.database.rpc('admin_reject_registration', {
+      p_id: id,
+      p_reason: String(reason || '').trim(),
+    });
+    if (res.error) return { data: null, error: normalizeError(res, '驳回失败') };
+    return { data: res.data, error: null };
+  } catch (e) {
+    return fail(e, '驳回失败');
+  }
+}
+
+async function deleteCompanion(id) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  try {
+    const res = await cloud.database.rpc('admin_delete_companion', { p_id: id });
+    if (res.error) return { data: null, error: normalizeError(res, '删除失败') };
+    return { data: res.data, error: null };
+  } catch (e) {
+    return fail(e, '删除失败');
+  }
+}
+
+async function restoreCompanion(id) {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  try {
+    const res = await cloud.database.rpc('admin_restore_companion', { p_id: id });
+    if (res.error) return { data: null, error: normalizeError(res, '恢复失败') };
+    return { data: res.data, error: null };
+  } catch (e) {
+    return fail(e, '恢复失败');
+  }
+}
+
+async function resetDemo() {
+  const auth = await requireSession();
+  if (auth.error) return auth;
+  const uid = auth.data && auth.data.user && auth.data.user.id;
+  const tables = ['pz_orders', 'pz_patients', 'pz_reports', 'pz_favorites', 'pz_registrations', 'pz_companions'];
+  for (const table of tables) {
+    let query = cloud.database.from(table).delete();
+    if (uid) query = query.eq('owner_id', uid);
+    const res = await query;
+    if (res.error) return { data: null, error: normalizeError(res, '重置失败') };
+  }
+  const profileRes = await cloud.database.from('pz_profile').delete();
+  if (profileRes.error) return { data: null, error: normalizeError(profileRes, '重置失败') };
   return { data: true, error: null };
 }
 
@@ -340,7 +487,9 @@ function dateOptions(days) {
 }
 
 module.exports = {
-  KEYS,
+  requireSession,
+  isAdmin,
+  claimAdmin,
   getCompanions,
   getCompanion,
   getOrders,
@@ -357,9 +506,13 @@ module.exports = {
   getFavorites,
   toggleFavorite,
   getRegistrations,
+  getMyRegistrations,
   submitCompanionRegistration,
   withdrawRegistration,
   approveRegistration,
+  rejectRegistration,
+  deleteCompanion,
+  restoreCompanion,
   resetDemo,
   dateOptions,
 };

@@ -8,6 +8,8 @@ const KEYS = {
   favorites: 'pz_favorites_v1',
   registrations: 'pz_companion_registrations_v1',
   customCompanions: 'pz_companions_custom_v1',
+  admin: 'pz_admin_v1',
+  hiddenCompanions: 'pz_hidden_companions_v1',
 };
 
 function read(key, fallback) {
@@ -34,8 +36,27 @@ function getCustomCompanions() {
   return Array.isArray(list) ? list : [];
 }
 
-function getCompanions() {
-  return { data: D.COMPANIONS.concat(getCustomCompanions()), error: null };
+function isAdmin() {
+  return read(KEYS.admin, false) === true;
+}
+
+function claimAdmin(code) {
+  if (String(code || '').trim().toUpperCase() !== D.ADMIN_CODE) {
+    return { data: null, error: '管理员激活码不正确' };
+  }
+  const res = write(KEYS.admin, true);
+  return res.error ? res : { data: true, error: null };
+}
+
+function getHiddenCompanionIds() {
+  return read(KEYS.hiddenCompanions, []) || [];
+}
+
+function getCompanions(options) {
+  const all = D.COMPANIONS.concat(getCustomCompanions());
+  if (options && options.includeHidden) return { data: all, error: null };
+  const hidden = getHiddenCompanionIds();
+  return { data: all.filter(c => hidden.indexOf(c.id) < 0), error: null };
 }
 
 function getCompanion(id) {
@@ -281,12 +302,13 @@ function withdrawRegistration(id) {
 }
 
 function approveRegistration(id) {
+  if (!isAdmin()) return { data: null, error: '仅管理员可审核入驻申请' };
   const res = getRegistrations();
   if (res.error) return res;
   const list = res.data || [];
   const idx = list.findIndex(r => r.id === id);
   if (idx < 0) return { data: null, error: '申请记录不存在' };
-  if (list[idx].status !== 'pending') return { data: null, error: '仅待审核的申请可模拟审核' };
+  if (list[idx].status !== 'pending') return { data: null, error: '仅待审核的申请可审核通过' };
   const reg = list[idx];
   reg.status = 'approved';
   reg.reviewedAt = nowText();
@@ -318,9 +340,51 @@ function approveRegistration(id) {
   return { data: companion, error: null };
 }
 
+function rejectRegistration(id, reason) {
+  if (!isAdmin()) return { data: null, error: '仅管理员可驳回入驻申请' };
+  const res = getRegistrations();
+  if (res.error) return res;
+  const list = res.data || [];
+  const idx = list.findIndex(r => r.id === id);
+  if (idx < 0) return { data: null, error: '申请记录不存在' };
+  if (list[idx].status !== 'pending') return { data: null, error: '仅待审核的申请可驳回' };
+  list[idx].status = 'rejected';
+  list[idx].reviewedAt = nowText();
+  list[idx].reviewNote = String(reason || '').trim();
+  const saved = write(KEYS.registrations, list);
+  return saved.error ? saved : { data: list[idx], error: null };
+}
+
+function deleteCompanion(id) {
+  if (!isAdmin()) return { data: null, error: '仅管理员可删除陪诊师' };
+  const custom = getCustomCompanions();
+  const target = custom.find(c => c.id === id);
+  if (target) {
+    const savedComp = write(KEYS.customCompanions, custom.filter(c => c.id !== id));
+    if (savedComp.error) return savedComp;
+    if (target.registrationId) {
+      const rRes = getRegistrations();
+      const list = (rRes.data || []).map(r => r.id === target.registrationId
+        ? Object.assign({}, r, { status: 'removed', reviewedAt: nowText() }) : r);
+      const savedReg = write(KEYS.registrations, list);
+      if (savedReg.error) return savedReg;
+    }
+    return { data: true, error: null };
+  }
+  const hidden = getHiddenCompanionIds();
+  if (hidden.indexOf(id) < 0) hidden.push(id);
+  return write(KEYS.hiddenCompanions, hidden);
+}
+
+function restoreCompanion(id) {
+  if (!isAdmin()) return { data: null, error: '仅管理员可恢复陪诊师' };
+  const hidden = getHiddenCompanionIds().filter(x => x !== id);
+  return write(KEYS.hiddenCompanions, hidden);
+}
+
 function resetDemo() {
   [KEYS.orders, KEYS.patients, KEYS.reports, KEYS.profile, KEYS.favorites,
-    KEYS.registrations, KEYS.customCompanions].forEach(k => {
+    KEYS.registrations, KEYS.customCompanions, KEYS.hiddenCompanions].forEach(k => {
     try { window.localStorage.removeItem(k); } catch (_) {}
   });
   return { data: true, error: null };
@@ -342,6 +406,9 @@ function dateOptions(days) {
 
 var PZStore = {
   KEYS,
+  isAdmin,
+  claimAdmin,
+  getHiddenCompanionIds,
   getCompanions,
   getCompanion,
   getOrders,
@@ -361,6 +428,9 @@ var PZStore = {
   submitCompanionRegistration,
   withdrawRegistration,
   approveRegistration,
+  rejectRegistration,
+  deleteCompanion,
+  restoreCompanion,
   resetDemo,
   dateOptions,
 };

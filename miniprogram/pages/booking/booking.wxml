@@ -22,8 +22,13 @@
     <view wx:else class="muted" style="margin-top:18rpx">提交后由平台为您智能匹配合适陪诊师</view>
 
     <view class="strong" style="font-size:28rpx;margin-top:36rpx">3. 就诊信息</view>
+    <label class="form-label">就诊城市</label>
+    <picker range="{{hospitalCities}}" value="{{form.cityIndex}}" data-field="city" bindchange="onPicker">
+      <view class="picker-box"><text>{{hospitalCities[form.cityIndex]}}</text><text class="muted">▾</text></view>
+    </picker>
+
     <label class="form-label">就诊医院 <text class="req">*</text></label>
-    <picker range="{{hospitals}}" value="{{form.hospitalIndex}}" data-field="hospital" bindchange="onPicker">
+    <picker range="{{cityHospitals}}" value="{{form.hospitalIndex}}" data-field="hospital" bindchange="onPicker">
       <view class="picker-box"><text>{{form.hospital}}</text><text class="muted">▾</text></view>
     </picker>
 
@@ -57,7 +62,7 @@
     <view class="between mt12"><text class="muted">服务加项 / 减免</text><text>{{extraText}} 元</text></view>
     <view class="divider"></view>
     <view class="between"><text class="strong">预计费用</text><text class="price" style="font-size:40rpx"><text class="price-small">¥</text>{{price}}</text></view>
-    <view class="muted" style="margin-top:12rpx">演示模式：提交后生成本地订单，不产生真实扣款。</view>
+    <view class="muted" style="margin-top:12rpx">预约信息保存于云端并按账号同步，不产生真实扣款。</view>
   </view>
 
   <button class="btn gradient block mt16 submit-btn" bindtap="submit">确认预约 · ¥{{price}}</button>

@@ -14,20 +14,29 @@ const TABS = [
   { key: 'cancelled', text: '已取消' },
 ];
 
+function messageOf(error) {
+  return (error && error.message) || '云服务暂时不可用，请稍后重试';
+}
+
 Page({
   data: { tabs: TABS, activeTab: 'all', list: [] },
 
-  onShow() {
-    this.load();
+  async onShow() {
+    await this.load();
   },
 
-  switchTab(event) {
+  async switchTab(event) {
     this.setData({ activeTab: event.currentTarget.dataset.value });
-    this.load();
+    await this.load();
   },
 
-  load() {
-    const all = S.getOrders().data || [];
+  async load() {
+    const res = await S.getOrders();
+    if (res.error) {
+      wx.showToast({ title: messageOf(res.error), icon: 'none' });
+      return;
+    }
+    const all = res.data || [];
     const tabs = TABS.map(t => Object.assign({}, t, {
       count: t.key === 'all' ? all.length : all.filter(o => o.status === t.key).length,
     }));
@@ -47,27 +56,39 @@ Page({
     wx.switchTab({ url: '/pages/companions/companions' });
   },
 
-  advance(event) {
+  async advance(event) {
     const id = event.currentTarget.dataset.id;
-    const o = S.getOrder(id).data;
-    if (!o) return;
+    const res = await S.getOrder(id);
+    if (res.error || !res.data) {
+      wx.showToast({ title: messageOf(res.error), icon: 'none' });
+      return;
+    }
+    const o = res.data;
     const next = o.status === 'pending' ? 'active' : o.status === 'active' ? 'done' : null;
     if (!next) return;
-    S.setOrderStatus(id, next);
+    const updated = await S.setOrderStatus(id, next);
+    if (updated.error) {
+      wx.showToast({ title: messageOf(updated.error), icon: 'none' });
+      return;
+    }
     wx.showToast({ title: next === 'active' ? '已开始服务' : '服务已完成', icon: 'success' });
-    this.load();
+    await this.load();
   },
 
   confirmCancel(event) {
     const id = event.currentTarget.dataset.id;
     wx.showModal({
       title: '确认取消订单',
-      content: '取消后本次预约将失效，演示数据可在「我的」中重置。',
-      success: res => {
+      content: '取消后本次预约将失效。',
+      success: async res => {
         if (res.confirm) {
-          S.setOrderStatus(id, 'cancelled');
+          const out = await S.setOrderStatus(id, 'cancelled');
+          if (out.error) {
+            wx.showToast({ title: messageOf(out.error), icon: 'none' });
+            return;
+          }
           wx.showToast({ title: '订单已取消', icon: 'none' });
-          this.load();
+          await this.load();
         }
       },
     });

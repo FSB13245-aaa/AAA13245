@@ -7,7 +7,7 @@
   <block wx:if="{{tab === 'form'}}">
     <view class="card intro-card">
       <view class="strong" style="font-size:30rpx">申请成为安心陪诊师</view>
-      <view class="muted" style="margin-top:10rpx;line-height:1.7">填写实名资料与服务范围，提交后进入审核。演示版可在「我的申请」中模拟审核通过，即可上架到「找陪诊师」并接受预约。</view>
+      <view class="muted" style="margin-top:10rpx;line-height:1.7">填写实名资料与服务范围，提交后由平台管理员审核；审核通过后自动上架到「找陪诊师」并接受预约。</view>
     </view>
 
     <view wx:if="{{error}}" class="form-error mt12">{{error}}</view>
@@ -21,7 +21,7 @@
       <input class="input" type="number" placeholder="用于服务联系与身份核验" maxlength="11" value="{{form.phone}}" data-field="phone" bindinput="onInput" />
 
       <label class="form-label">身份证号 <text class="req">*</text></label>
-      <input class="input" placeholder="18 位身份证号，仅保存在本机" maxlength="18" value="{{form.idCard}}" data-field="idCard" bindinput="onInput" />
+      <input class="input" placeholder="18 位身份证号，仅保存脱敏值至云端" maxlength="18" value="{{form.idCard}}" data-field="idCard" bindinput="onInput" />
 
       <label class="form-label">资质背景 <text class="req">*</text></label>
       <picker range="{{qualifications}}" value="{{form.qualificationIndex}}" bindchange="onQualificationPicker">
@@ -42,7 +42,12 @@
 
     <view class="card mt12">
       <view class="strong" style="font-size:30rpx">2. 服务范围</view>
-      <label class="form-label">服务医院（可多选）<text class="req">*</text></label>
+      <label class="form-label">选择医院所在城市</label>
+      <picker range="{{hospitalCities}}" value="{{hospitalCityIndex}}" bindchange="onHospitalCityPicker">
+        <view class="picker-box"><text>{{hospitalCities[hospitalCityIndex]}}</text><text class="muted">▾</text></view>
+      </picker>
+
+      <label class="form-label">服务医院（可多选，已选 {{selectedHospitalCount}} 家）<text class="req">*</text></label>
       <view class="multi-wrap">
         <view class="multi-chip {{item.selected ? 'active' : ''}}" wx:for="{{hospitals}}" wx:key="name" wx:for-index="idx" data-group="hospitals" data-index="{{idx}}" bindtap="toggleOption">{{item.name}}</view>
       </view>
@@ -69,13 +74,13 @@
     </view>
 
     <button class="btn gradient block mt16" bindtap="submit">提交入驻申请</button>
-    <view class="muted" style="text-align:center;margin-top:20rpx">演示版资料仅保存在本机，不上传服务器</view>
+    <view class="muted" style="text-align:center;margin-top:20rpx">资料加密保存于云端，按账号隔离并按管理员审核流程处理</view>
   </block>
 
   <block wx:else>
     <view class="card intro-card">
       <view class="strong" style="font-size:30rpx">我的入驻申请</view>
-      <view class="muted" style="margin-top:10rpx">待审核申请可撤回或模拟审核；审核通过后可在「找陪诊师」中查看并被预约。</view>
+      <view class="muted" style="margin-top:10rpx;line-height:1.7">待审核申请可撤回；审核由平台管理员在「管理员中心」完成，通过后可在「找陪诊师」中查看并被预约。</view>
     </view>
 
     <view class="card reg-item" wx:for="{{registrations}}" wx:key="id">
@@ -96,9 +101,9 @@
       <view class="muted" style="margin-top:8rpx">擅长科室：{{item.deptText}}</view>
       <view class="muted" style="margin-top:8rpx">可提供服务：{{item.serviceText}}</view>
       <view class="muted" style="margin-top:8rpx">证件核验：{{item.idCardMasked}}</view>
+      <view wx:if="{{item.reviewNote}}" class="muted" style="margin-top:8rpx;color:#dc2626">审核意见：{{item.reviewNote}}</view>
       <view class="row gap12" style="margin-top:24rpx">
         <button wx:if="{{item.canWithdraw}}" class="btn sm warn" data-id="{{item.id}}" bindtap="withdraw">撤回申请</button>
-        <button wx:if="{{item.canApprove}}" class="btn sm gradient" data-id="{{item.id}}" bindtap="approve">模拟审核通过</button>
         <button wx:if="{{item.companionId}}" class="btn sm line" data-id="{{item.companionId}}" bindtap="viewCompanion">查看陪诊主页</button>
       </view>
     </view>
@@ -109,6 +114,7 @@
       <button class="btn sm gradient block mt16" bindtap="switchTab" data-tab="form">去填写申请</button>
     </view>
 
+    <button class="btn line block mt16" bindtap="goAdmin">管理员中心（审核 / 下架）</button>
     <button wx:if="{{registrations.length > 0}}" class="btn line block mt16" bindtap="goCompanions">前往找陪诊师</button>
   </block>
 </view>

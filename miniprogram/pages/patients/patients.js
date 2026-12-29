@@ -1,6 +1,10 @@
 const S = require('../../utils/store');
 const D = require('../../utils/data');
 
+function messageOf(error) {
+  return (error && error.message) || '云服务暂时不可用，请稍后重试';
+}
+
 Page({
   data: {
     patients: [],
@@ -14,17 +18,27 @@ Page({
     rForm: { title: '', patient: '', patientIndex: 0, hospital: D.HOSPITALS[0], hospitalIndex: 0, note: '' },
   },
 
-  onShow() {
-    this.load();
+  async onShow() {
+    await this.load();
   },
 
-  load() {
-    const patients = (S.getPatients().data || []).map(p =>
+  async load() {
+    const pRes = await S.getPatients();
+    if (pRes.error) {
+      wx.showToast({ title: messageOf(pRes.error), icon: 'none' });
+      return;
+    }
+    const rRes = await S.getReports();
+    if (rRes.error) {
+      wx.showToast({ title: messageOf(rRes.error), icon: 'none' });
+      return;
+    }
+    const patients = (pRes.data || []).map(p =>
       Object.assign({}, p, { firstChar: p.name.charAt(0) })
     );
     this.setData({
       patients,
-      reports: S.getReports().data || [],
+      reports: rRes.data || [],
       patientNames: patients.map(p => p.name),
     });
   },
@@ -76,35 +90,35 @@ Page({
     this.setData(update);
   },
 
-  savePatient() {
+  async savePatient() {
     const f = this.data.pForm;
     if (!f.name.trim()) {
       wx.showToast({ title: '请输入就诊人姓名', icon: 'none' });
       return;
     }
-    const res = S.addPatient(f);
+    const res = await S.addPatient(f);
     if (res.error) {
-      wx.showToast({ title: res.error, icon: 'none' });
+      wx.showToast({ title: messageOf(res.error), icon: 'none' });
       return;
     }
     this.setData({ showAddPatient: false, pForm: { name: '', gender: '女', genderIndex: 0, age: '', relation: '家人', history: '无', allergy: '无' } });
     wx.showToast({ title: '就诊人已添加', icon: 'success' });
-    this.load();
+    await this.load();
   },
 
-  saveReport() {
+  async saveReport() {
     const f = this.data.rForm;
     if (!f.title.trim()) {
       wx.showToast({ title: '请输入资料标题', icon: 'none' });
       return;
     }
-    const res = S.addReport(f);
+    const res = await S.addReport(f);
     if (res.error) {
-      wx.showToast({ title: res.error, icon: 'none' });
+      wx.showToast({ title: messageOf(res.error), icon: 'none' });
       return;
     }
     this.setData({ showAddReport: false, rForm: Object.assign({}, this.data.rForm, { title: '', note: '' }) });
     wx.showToast({ title: '资料已保存', icon: 'success' });
-    this.load();
+    await this.load();
   },
 });

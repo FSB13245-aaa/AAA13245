@@ -8,6 +8,10 @@ const SORTS = [
   { key: 'visits', label: '服务最多' },
 ];
 
+function messageOf(error) {
+  return (error && error.message) || '云服务暂时不可用，请稍后重试';
+}
+
 Page({
   data: {
     depts: ['全部'].concat(D.DEPARTMENTS.slice(0, 7)),
@@ -18,7 +22,7 @@ Page({
     list: [],
   },
 
-  onShow() {
+  async onShow() {
     try {
       if (wx.getStorageSync('pz_fav_only') === true) {
         const filter = Object.assign({}, this.data.filter, { favoritesOnly: true });
@@ -26,43 +30,53 @@ Page({
         wx.removeStorageSync('pz_fav_only');
       }
     } catch (_) {}
-    this.load();
+    await this.load();
   },
 
-  onSearch(event) {
+  async onSearch(event) {
     this.setData({ keyword: event.detail.value });
-    this.load();
+    await this.load();
   },
 
-  pickFilter(event) {
+  async pickFilter(event) {
     const field = event.currentTarget.dataset.field;
     const filter = Object.assign({}, this.data.filter);
     filter[field] = event.currentTarget.dataset.value;
     this.setData({ filter });
-    this.load();
+    await this.load();
   },
 
-  toggleSort() {
+  async toggleSort() {
     const filter = Object.assign({}, this.data.filter);
     const idx = SORTS.findIndex(s => s.key === filter.sort);
     const next = SORTS[(idx + 1) % SORTS.length];
     filter.sort = next.key;
     this.setData({ filter, sortLabel: next.label });
-    this.load();
+    await this.load();
   },
 
-  toggleFavFilter() {
+  async toggleFavFilter() {
     const filter = Object.assign({}, this.data.filter);
     filter.favoritesOnly = !filter.favoritesOnly;
     this.setData({ filter });
-    this.load();
+    await this.load();
   },
 
-  load() {
+  async load() {
     const f = this.data.filter;
     const keyword = (this.data.keyword || '').trim().toLowerCase();
-    const fav = S.getFavorites();
-    let list = S.getCompanions().data.slice();
+    const favRes = await S.getFavorites();
+    if (favRes.error) {
+      wx.showToast({ title: messageOf(favRes.error), icon: 'none' });
+      return;
+    }
+    const compRes = await S.getCompanions();
+    if (compRes.error) {
+      wx.showToast({ title: messageOf(compRes.error), icon: 'none' });
+      return;
+    }
+    const fav = favRes.data || [];
+    let list = (compRes.data || []).slice();
     if (f.dept !== '全部') list = list.filter(c => c.depts.indexOf(f.dept) >= 0);
     if (f.service !== '全部') list = list.filter(c => c.services.indexOf(f.service) >= 0);
     if (keyword) {
@@ -81,9 +95,13 @@ Page({
     wx.navigateTo({ url: '/pages/companion-detail/companion-detail?id=' + event.currentTarget.dataset.id });
   },
 
-  toggleFav(event) {
-    S.toggleFavorite(event.currentTarget.dataset.id);
-    this.load();
+  async toggleFav(event) {
+    const res = await S.toggleFavorite(event.currentTarget.dataset.id);
+    if (res.error) {
+      wx.showToast({ title: messageOf(res.error), icon: 'none' });
+      return;
+    }
+    await this.load();
   },
 
   goRegister() {

@@ -3,7 +3,7 @@
     <view class="p-avatar">{{avatarText}}</view>
     <view style="flex:1">
       <view class="strong" style="font-size:34rpx;color:#ffffff">{{profile.nickname}}</view>
-      <view class="p-sub">{{profile.member}} · {{profile.phone}}</view>
+      <view class="p-sub">{{profile.member}} · {{profile.phone}}<text wx:if="{{isAdmin}}" style="color:#fde68a;font-weight:700"> · 管理员</text></view>
     </view>
     <button class="edit-btn" bindtap="editProfile">编辑</button>
   </view>
@@ -24,7 +24,7 @@
   </view>
 
   <button class="btn line block mt16" bindtap="resetDemo">重置演示数据</button>
-  <view class="muted" style="text-align:center;margin-top:24rpx">安心陪诊 · 交互演示版 v1.0</view>
+  <view class="muted" style="text-align:center;margin-top:24rpx">安心陪诊 · 云服务版 v1.3</view>
 
   <view class="modal-mask" wx:if="{{showEdit}}" bindtap="closeEdit">
     <view class="modal-box" catchtap="noop">

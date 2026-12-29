@@ -34,6 +34,10 @@
     regTab: 'form',
     registration: null,
     regFrom: 'profile',
+    regCity: 0,
+    adminTab: 'reviews',
+    adminStatus: 'all',
+    adminCode: '',
   };
 
   function esc(s) {
@@ -76,7 +80,7 @@
     const r = state.route;
     let left = '', title = '', right = '';
     if (r === 'home') {
-      left = '<div class="bar-left"><b style="font-size:16px;color:var(--ink)">安心陪诊</b><span class="loc">' + ICON.pin + '上海</span></div>';
+      left = '<div class="bar-left"><b style="font-size:16px;color:var(--ink)">安心陪诊</b><span class="loc">' + ICON.pin + '多城服务</span></div>';
       right = '<button class="icon-btn" data-action="notice" aria-label="消息">' + ICON.bell + '</button>';
     } else if (TAB_ROUTES.indexOf(r) >= 0) {
       title = { companions: '找陪诊师', orders: '我的订单', profile: '个人中心' }[r];
@@ -86,7 +90,7 @@
       title = {
         'companion-detail': '陪诊师详情', booking: '预约陪诊',
         'order-detail': '服务详情', patients: '就诊档案',
-        'companion-register': '陪诊师入驻',
+        'companion-register': '陪诊师入驻', admin: '管理员中心',
       }[r] || '安心陪诊';
     }
     appbar.innerHTML = '<div class="bar-left">' + left + '</div><div class="bar-title">' + title + '</div><div class="bar-right">' + right + '</div>';
@@ -102,6 +106,13 @@
   /* ---------- helpers ---------- */
   function allCompanions() { return S.getCompanions().data || []; }
   function companionById(id) { return allCompanions().find(c => c.id === id); }
+  function hospitalOptionsHtml(selected) {
+    return D.HOSPITAL_GROUPS.map(g =>
+      '<optgroup label="' + esc(g.city) + '">' + g.hospitals.map(h =>
+        '<option ' + (selected === h ? 'selected' : '') + '>' + esc(h) + '</option>'
+      ).join('') + '</optgroup>'
+    ).join('');
+  }
   function statusText(s) { return { pending: '待服务', active: '服务中', done: '已完成', cancelled: '已取消' }[s] || s; }
   function statusClass(s) { return 'status-' + (s || 'pending'); }
   function star(n) { return '★ ' + n.toFixed(1); }
@@ -314,7 +325,7 @@
 
         '<div class="strong" style="font-size:14px;margin-top:20px">3. 就诊信息</div>' +
         '<label class="form-label">就诊医院 <span class="req">*</span></label>' +
-        '<select class="select" data-book-field="hospital">' + D.HOSPITALS.map(h => '<option ' + (b.hospital === h ? 'selected' : '') + '>' + esc(h) + '</option>').join('') + '</select>' +
+        '<select class="select" data-book-field="hospital">' + hospitalOptionsHtml(b.hospital) + '</select>' +
         '<label class="form-label">就诊科室 <span class="req">*</span></label>' +
         '<select class="select" data-book-field="department">' + D.DEPARTMENTS.map(d => '<option ' + (b.department === d ? 'selected' : '') + '>' + esc(d) + '</option>').join('') + '</select>' +
         '<label class="form-label">就诊日期 <span class="req">*</span></label>' +
@@ -443,7 +454,7 @@
       return tabs +
         '<div class="card mt12" style="background:#f0faf8;border:1px solid #d9f0ec">' +
           '<div class="strong">我的入驻申请</div>' +
-          '<div class="muted" style="margin-top:6px;line-height:1.7">待审核申请可撤回或模拟审核；审核通过后可在「找陪诊师」中查看并被预约。</div>' +
+          '<div class="muted" style="margin-top:6px;line-height:1.7">待审核申请可撤回；审核由平台管理员在「管理员中心」完成，通过后可在「找陪诊师」中查看并被预约。</div>' +
         '</div>' +
         (regs.length ? regs.map(reg => {
           const comp = companions.find(c => c.registrationId === reg.id);
@@ -461,20 +472,21 @@
             '<div class="muted" style="margin-top:5px">擅长科室：' + esc(reg.depts.join(' / ')) + '</div>' +
             '<div class="muted" style="margin-top:5px">可提供服务：' + esc(reg.services.join(' / ')) + '</div>' +
             '<div class="muted" style="margin-top:5px">证件核验：' + esc(reg.idCardMasked) + '</div>' +
+            (reg.reviewNote ? '<div class="muted" style="margin-top:5px;color:var(--warn)">审核意见：' + esc(reg.reviewNote) + '</div>' : '') +
             '<div class="row gap8" style="margin-top:12px">' +
-              (reg.status === 'pending' ? '<button class="btn sm warn" data-action="reg-withdraw" data-id="' + esc(reg.id) + '">撤回申请</button>' +
-                '<button class="btn sm gradient" data-action="reg-approve" data-id="' + esc(reg.id) + '">模拟审核通过</button>' : '') +
+              (reg.status === 'pending' ? '<button class="btn sm warn" data-action="reg-withdraw" data-id="' + esc(reg.id) + '">撤回申请</button>' : '') +
               (comp ? '<button class="btn sm line" data-action="comp-detail" data-id="' + esc(comp.id) + '">查看陪诊主页</button>' : '') +
             '</div>' +
           '</div>';
         }).join('') : '<div class="empty"><span class="emoji">📝</span>暂无入驻申请<br/><button class="btn sm gradient mt12" data-action="reg-tab" data-value="form">去填写申请</button></div>') +
+        '<button class="btn line block mt16" data-action="go-admin">管理员中心（审核 / 下架）</button>' +
         (regs.length ? '<button class="btn line block mt16" data-action="tab" data-tab="companions">前往找陪诊师</button>' : '');
     }
 
     return tabs +
       '<div class="card mt12" style="background:#f0faf8;border:1px solid #d9f0ec">' +
         '<div class="strong">申请成为安心陪诊师</div>' +
-        '<div class="muted" style="margin-top:6px;line-height:1.7">填写实名资料与服务范围，提交后进入审核。演示版可在「我的申请」中模拟审核通过，即可上架到「找陪诊师」并接受预约。</div>' +
+        '<div class="muted" style="margin-top:6px;line-height:1.7">填写实名资料与服务范围，提交后由平台管理员审核；通过后自动上架到「找陪诊师」并接受预约。</div>' +
       '</div>' +
       (r.error ? '<div class="form-error">' + esc(r.error) + '</div>' : '') +
       '<div class="card mt12">' +
@@ -484,7 +496,7 @@
         '<label class="form-label">联系手机号 <span class="req">*</span></label>' +
         '<input class="input" data-reg-field="phone" maxlength="11" placeholder="用于服务联系与身份核验" value="' + esc(r.phone) + '" />' +
         '<label class="form-label">身份证号 <span class="req">*</span></label>' +
-        '<input class="input" data-reg-field="idCard" maxlength="18" placeholder="18 位身份证号，仅保存在本机" value="' + esc(r.idCard) + '" />' +
+        '<input class="input" data-reg-field="idCard" maxlength="18" placeholder="18 位身份证号，仅保存脱敏值" value="' + esc(r.idCard) + '" />' +
         '<label class="form-label">资质背景 <span class="req">*</span></label>' +
         '<select class="select" data-reg-field="qualification"><option value="">请选择资质背景</option>' +
           D.REGISTER_QUALIFICATIONS.map(q => '<option ' + (r.qualification === q ? 'selected' : '') + '>' + esc(q) + '</option>').join('') + '</select>' +
@@ -498,8 +510,12 @@
       '</div>' +
       '<div class="card mt12">' +
         '<div class="strong" style="font-size:14px">2. 服务范围</div>' +
-        '<label class="form-label">服务医院（可多选）<span class="req">*</span></label>' +
-        multiChips('hospitals', D.HOSPITALS, r.hospitals) +
+        '<label class="form-label">医院所在城市</label>' +
+        '<select class="select" id="reg-city">' + D.HOSPITAL_GROUPS.map((g, i) =>
+          '<option value="' + i + '" ' + (state.regCity === i ? 'selected' : '') + '>' + esc(g.city) + '</option>'
+        ).join('') + '</select>' +
+        '<label class="form-label">服务医院（可多选，已选 ' + r.hospitals.length + ' 家）<span class="req">*</span></label>' +
+        multiChips('hospitals', (D.HOSPITAL_GROUPS[state.regCity] || D.HOSPITAL_GROUPS[0]).hospitals, r.hospitals) +
         '<label class="form-label">擅长科室（可多选）<span class="req">*</span></label>' +
         multiChips('depts', D.DEPARTMENTS, r.depts) +
         '<label class="form-label">可提供服务（可多选）<span class="req">*</span></label>' +
@@ -512,7 +528,7 @@
         '<span class="muted" style="line-height:1.7">我已阅读并同意《陪诊师入驻服务承诺》：实名信息真实有效、不从事医疗诊断、保护就诊人隐私，并遵守平台服务规范。</span>' +
       '</div>' +
       '<button class="btn gradient block mt16" style="padding:14px" data-action="reg-submit">提交入驻申请</button>' +
-      '<div class="muted" style="text-align:center;margin-top:14px">演示版资料仅保存在本机，不上传服务器</div>';
+      '<div class="muted" style="text-align:center;margin-top:14px">H5 演示版资料仅保存在本机浏览器；小程序端已接入云端</div>';
   }
 
   function renderProfile() {
@@ -526,12 +542,13 @@
       { icon: '👥', text: '就诊人与就诊资料', action: 'patients', extra: patients.length + ' 人' },
       { icon: '❤️', text: '我的收藏', action: 'my-fav', extra: fav.length + ' 位' },
       { icon: '🧑‍⚕️', text: '陪诊师入驻注册', action: 'go-register', extra: regs.length ? regs.length + ' 条申请' : '申请入驻' },
-      { icon: '🛡️', text: '服务保障与说明', action: 'guarantee', extra: '' },
+      { icon: '🛡️', text: '管理员中心', action: 'go-admin', extra: S.isAdmin() ? '审核 / 下架' : '激活入口' },
+      { icon: '📄', text: '服务保障与说明', action: 'guarantee', extra: '' },
     ];
     return '' +
       '<div class="profile-head">' +
         '<div class="p-avatar">' + esc(p.nickname.charAt(0)) + '</div>' +
-        '<div style="flex:1"><b>' + esc(p.nickname) + '</b><p>' + esc(p.member) + ' · ' + esc(p.phone) + '</p></div>' +
+        '<div style="flex:1"><b>' + esc(p.nickname) + (S.isAdmin() ? ' <span class="tag" style="background:rgba(255,255,255,.22);color:#fff">管理员</span>' : '') + '</b><p>' + esc(p.member) + ' · ' + esc(p.phone) + '</p></div>' +
         '<button class="btn sm" style="background:rgba(255,255,255,.22)" data-action="edit-profile">编辑</button>' +
       '</div>' +
       '<div class="card mt12" style="display:grid;grid-template-columns:repeat(3,1fr);text-align:center">' +
@@ -545,7 +562,94 @@
         '<span class="muted" style="margin-left:auto;margin-right:6px">' + m.extra + '</span>' + ICON.arrow + '</button>'
       ).join('') + '</div>' +
       '<button class="btn line block mt16" data-action="reset-demo">重置演示数据</button>' +
-      '<div class="muted" style="text-align:center;margin-top:14px">安心陪诊 · 交互演示版 v1.0</div>';
+      '<div class="muted" style="text-align:center;margin-top:14px">安心陪诊 · H5 演示版 v1.3</div>';
+  }
+
+  function renderAdmin() {
+    if (!S.isAdmin()) {
+      return '<div class="card mt12">' +
+        '<div class="strong" style="font-size:15px">管理员权限激活</div>' +
+        '<div class="muted" style="margin-top:8px;line-height:1.7">管理员拥有入驻申请审核（通过 / 驳回）与陪诊师删除、下架权限。H5 演示版在本地校验激活码，小程序端由云端校验。</div>' +
+        '<div class="divider"></div>' +
+        '<label class="form-label">管理员激活码</label>' +
+        '<input class="input" id="admin-code" placeholder="请输入管理员激活码" value="' + esc(state.adminCode) + '" />' +
+        '<button class="btn gradient block mt16" style="padding:14px" data-action="admin-activate">激活管理员权限</button>' +
+        '<div class="muted" style="margin-top:14px;line-height:1.7">激活码见《安心陪诊-发布说明.md》或项目 README。</div>' +
+        '</div>';
+    }
+    const regs = S.getRegistrations().data || [];
+    const all = S.getCompanions({ includeHidden: true }).data || [];
+    const visible = S.getCompanions().data || [];
+    const hiddenIds = S.getHiddenCompanionIds();
+    const visibleIds = visible.map(c => c.id);
+    const byId = {};
+    all.forEach(c => { byId[c.id] = c; });
+    const filters = [
+      { key: 'all', label: '全部' }, { key: 'pending', label: '待审核' },
+      { key: 'approved', label: '已上架' }, { key: 'rejected', label: '已驳回' },
+      { key: 'withdrawn', label: '已撤回' }, { key: 'removed', label: '已下架' },
+    ];
+    const statusMap = D.REGISTER_STATUS || {};
+    const tabs = '<div class="reg-tabs">' +
+      '<button class="reg-tab ' + (state.adminTab === 'reviews' ? 'active' : '') + '" data-action="admin-tab" data-value="reviews">入驻审核 (' + regs.length + ')</button>' +
+      '<button class="reg-tab ' + (state.adminTab === 'companions' ? 'active' : '') + '" data-action="admin-tab" data-value="companions">陪诊师管理 (' + all.length + ')</button>' +
+      '</div>';
+    const hero = '<div class="card mt12" style="background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff">' +
+      '<div class="between"><div><div class="muted" style="color:rgba(255,255,255,.82)">安心陪诊 · 平台管理</div>' +
+      '<div class="strong" style="font-size:17px;color:#fff;margin-top:4px">管理员中心</div></div>' +
+      '<span class="tag" style="background:rgba(255,255,255,.22);color:#fff">管理员</span></div>' +
+      '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px;text-align:center">' +
+        '<div><b style="font-size:18px">' + regs.filter(r => r.status === 'pending').length + '</b><div class="muted" style="color:rgba(255,255,255,.82)">待审核</div></div>' +
+        '<div><b style="font-size:18px">' + visibleIds.length + '</b><div class="muted" style="color:rgba(255,255,255,.82)">在架</div></div>' +
+        '<div><b style="font-size:18px">' + regs.filter(r => r.status === 'approved').length + '</b><div class="muted" style="color:rgba(255,255,255,.82)">已通过</div></div>' +
+        '<div><b style="font-size:18px">' + regs.filter(r => r.status === 'removed').length + '</b><div class="muted" style="color:rgba(255,255,255,.82)">已下架</div></div>' +
+      '</div></div>';
+
+    let body = '';
+    if (state.adminTab === 'reviews') {
+      body = '<div class="chips mt12">' + filters.map(f =>
+        '<button class="chip ' + (state.adminStatus === f.key ? 'active' : '') + '" data-action="admin-status" data-value="' + f.key + '">' + f.label + '</button>'
+      ).join('') + '</div>' +
+      (regs.filter(r => state.adminStatus === 'all' || state.adminStatus === r.status).map(reg => {
+        const comp = byId['cr' + reg.id.slice(2)];
+        return '<div class="card mt12">' +
+          '<div class="between"><div class="row gap12"><div class="avatar" style="background:#0d9488">' + esc(Array.from(reg.name)[0] || '陪') + '</div>' +
+            '<div><div class="strong">' + esc(reg.name) + '</div><div class="muted" style="margin-top:3px">' + esc(reg.maskedPhone) + ' · ' + esc(reg.createdAt) + '</div></div></div>' +
+            '<span class="status-pill status-' + esc(reg.status) + '">' + esc(statusMap[reg.status] || reg.status) + '</span></div>' +
+          '<div class="divider"></div>' +
+          '<div class="muted">编号：' + esc(reg.id) + '</div>' +
+          '<div class="muted" style="margin-top:5px">资质：' + esc(reg.qualification) + ' · ' + reg.years + '年 · ¥' + reg.price + ' 起</div>' +
+          '<div class="muted" style="margin-top:5px">服务医院：' + esc(reg.hospitals.join(' / ')) + '</div>' +
+          '<div class="muted" style="margin-top:5px">擅长科室：' + esc(reg.depts.join(' / ')) + '</div>' +
+          '<div class="muted" style="margin-top:5px">证件核验：' + esc(reg.idCardMasked) + '</div>' +
+          '<div class="muted" style="margin-top:5px;line-height:1.6">介绍：' + esc(reg.intro) + '</div>' +
+          (reg.reviewNote ? '<div class="muted" style="margin-top:5px;color:var(--warn)">审核意见：' + esc(reg.reviewNote) + '</div>' : '') +
+          '<div class="row gap8" style="margin-top:12px;flex-wrap:wrap">' +
+            (reg.status === 'pending' ? '<button class="btn sm gradient" data-action="admin-approve" data-id="' + esc(reg.id) + '">审核通过并上架</button>' +
+              '<button class="btn sm warn" data-action="admin-reject" data-id="' + esc(reg.id) + '">驳回申请</button>' : '') +
+            (comp ? '<button class="btn sm line" data-action="comp-detail" data-id="' + esc(comp.id) + '">查看主页</button>' +
+              '<button class="btn sm warn" data-action="admin-delete" data-id="' + esc(comp.id) + '" data-name="' + esc(comp.name) + '">删除陪诊师</button>' : '') +
+          '</div></div>';
+      }).join('') || '<div class="empty">暂无符合条件的申请</div>');
+    } else {
+      body = all.map(c => {
+        const hidden = hiddenIds.indexOf(c.id) >= 0;
+        return '<div class="card mt12">' +
+          '<div class="between"><div class="row gap12"><div class="avatar" style="background:' + esc(c.color || '#0d9488') + '">' + esc(c.avatar || Array.from(c.name)[0]) + '</div>' +
+            '<div><div class="strong">' + esc(c.name) + ' <span class="muted" style="font-weight:400">· ¥' + c.price + '</span></div>' +
+            '<div class="muted" style="margin-top:3px">' + esc(c.title) + '</div>' +
+            '<div class="muted" style="margin-top:3px">' + esc(c.city) + '</div></div></div>' +
+            '<span class="status-pill ' + (hidden ? 'status-cancelled' : 'status-done') + '">' + (hidden ? '已下架' : '展示中') + '</span></div>' +
+          '<div class="divider"></div>' +
+          '<div class="muted">来源：' + (c.registrationId ? '入驻认证' : '系统预置') + ' ｜ 编号：' + esc(c.id) + '</div>' +
+          '<div class="row gap8" style="margin-top:12px">' +
+            (!hidden ? '<button class="btn sm line" data-action="comp-detail" data-id="' + esc(c.id) + '">查看主页</button>' +
+              '<button class="btn sm warn" data-action="admin-delete" data-id="' + esc(c.id) + '" data-name="' + esc(c.name) + '">删除 / 下架</button>'
+              : '<button class="btn sm gradient" data-action="admin-restore" data-id="' + esc(c.id) + '">恢复上架</button>') +
+          '</div></div>';
+      }).join('');
+    }
+    return hero + tabs + body;
   }
 
   function render() {
@@ -556,6 +660,7 @@
       booking: renderBooking, orders: renderOrders, 'order-detail': renderOrderDetail,
       patients: renderPatients, profile: renderProfile,
       'companion-register': renderCompanionRegister,
+      admin: renderAdmin,
     }[state.route];
     content.innerHTML = fn ? fn() : '<div class="empty">页面不存在</div>';
   }
@@ -568,6 +673,7 @@
       else if (state.route === 'companion-detail') go('companions');
       else if (state.route === 'order-detail') go('orders');
       else if (state.route === 'companion-register') go(state.regFrom || 'profile');
+      else if (state.route === 'admin') go('profile');
       else go('home');
     },
     notice() { toast('暂无新消息，服务进度会在这里提醒您'); },
@@ -681,7 +787,7 @@
       showModal('<h3>记录就诊资料</h3>' +
         '<label class="form-label">资料标题 <span class="req">*</span></label><input class="input" id="rp-title" placeholder="如：门诊病历 / 血常规报告" />' +
         '<label class="form-label">就诊人</label><select class="select" id="rp-patient">' + patients.map(p => '<option>' + esc(p.name) + '</option>').join('') + '</select>' +
-        '<label class="form-label">医院</label><select class="select" id="rp-hospital">' + D.HOSPITALS.map(h => '<option>' + esc(h) + '</option>').join('') + '</select>' +
+        '<label class="form-label">医院</label><select class="select" id="rp-hospital">' + hospitalOptionsHtml('') + '</select>' +
         '<label class="form-label">医嘱 / 备注</label><textarea class="textarea" id="rp-note" placeholder="记录关键医嘱或指标"></textarea>' +
         '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
         '<button class="btn gradient" data-action="save-report">保存</button></div>');
@@ -735,10 +841,52 @@
       toast('已撤回申请');
       render();
     },
-    'reg-approve'(el) {
+    'go-admin'() { go('admin'); },
+    'admin-tab'(el) { state.adminTab = el.dataset.value; render(); },
+    'admin-status'(el) { state.adminStatus = el.dataset.value; render(); },
+    'admin-activate'() {
+      const res = S.claimAdmin(state.adminCode);
+      if (res.error) { toast(res.error); return; }
+      state.adminCode = '';
+      toast('管理员权限已激活');
+      render();
+    },
+    'admin-approve'(el) {
       const res = S.approveRegistration(el.dataset.id);
       if (res.error) { toast(res.error); return; }
-      toast('模拟审核通过，已上架到找陪诊师');
+      toast('审核通过，已上架到找陪诊师');
+      render();
+    },
+    'admin-reject'(el) {
+      showModal('<h3>驳回入驻申请</h3>' +
+        '<input class="input" id="admin-reject-reason" placeholder="驳回理由（选填）" />' +
+        '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
+        '<button class="btn warn" data-action="confirm-reject" data-id="' + esc(el.dataset.id) + '">确认驳回</button></div>');
+    },
+    'confirm-reject'(el) {
+      const reason = (document.getElementById('admin-reject-reason') || {}).value || '';
+      const res = S.rejectRegistration(el.dataset.id, reason);
+      if (res.error) { toast(res.error); return; }
+      hideModal();
+      toast('已驳回申请');
+      render();
+    },
+    'admin-delete'(el) {
+      showModal('<h3>删除陪诊师</h3><div class="muted" style="line-height:1.7">确认从「找陪诊师」移除「' + esc(el.dataset.name || '该陪诊师') + '」？入驻陪诊师将同步下架对应申请，系统预置陪诊师可恢复。</div>' +
+        '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
+        '<button class="btn warn" data-action="confirm-delete" data-id="' + esc(el.dataset.id) + '">确认删除</button></div>');
+    },
+    'confirm-delete'(el) {
+      const res = S.deleteCompanion(el.dataset.id);
+      if (res.error) { toast(res.error); return; }
+      hideModal();
+      toast('已删除陪诊师');
+      render();
+    },
+    'admin-restore'(el) {
+      const res = S.restoreCompanion(el.dataset.id);
+      if (res.error) { toast(res.error); return; }
+      toast('已恢复上架');
       render();
     },
   };
@@ -762,6 +910,15 @@
     if (el.id === 'comp-search') {
       state.filter.keyword = el.value;
       document.getElementById('comp-list').innerHTML = renderCompanionList();
+      return;
+    }
+    if (el.id === 'reg-city') {
+      state.regCity = Number(el.value) || 0;
+      render();
+      return;
+    }
+    if (el.id === 'admin-code') {
+      state.adminCode = el.value;
       return;
     }
     const field = el.dataset.bookField;

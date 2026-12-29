@@ -1,0 +1,52 @@
+.admin-hero {
+  background: linear-gradient(135deg, #0f766e, #0d9488 60%, #14b8a6);
+  border-radius: 28rpx;
+  padding: 32rpx 28rpx 24rpx;
+  color: #ffffff;
+  box-shadow: 0 10rpx 24rpx rgba(13, 148, 136, 0.2);
+}
+.admin-kicker { font-size: 22rpx; opacity: 0.86; }
+.admin-badge {
+  background: rgba(255, 255, 255, 0.22);
+  border: 1rpx solid rgba(255, 255, 255, 0.45);
+  border-radius: 999rpx;
+  padding: 8rpx 20rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+.admin-stats {
+  display: flex;
+  margin-top: 28rpx;
+  padding-top: 22rpx;
+  border-top: 1rpx solid rgba(255, 255, 255, 0.22);
+}
+.admin-stat { flex: 1; font-size: 22rpx; opacity: 0.9; }
+.admin-stat-num { display: block; font-size: 34rpx; font-weight: 700; margin-bottom: 4rpx; }
+
+.admin-tabs {
+  display: flex;
+  gap: 16rpx;
+  margin: 28rpx 0 18rpx;
+}
+.admin-tab {
+  flex: 1;
+  height: 72rpx;
+  border-radius: 16rpx;
+  background: #ffffff;
+  color: #7b8c91;
+  border: 1rpx solid #e6eeee;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+.admin-tab.active {
+  background: #0d9488;
+  color: #ffffff;
+  border-color: #0d9488;
+}
+
+.admin-item { margin-top: 20rpx; }
+.status-approve { background: #e6f6f4; color: #0d9488; }
+.status-approved { background: #e6f6f4; color: #0d9488; }
+.status-rejected { background: #fff0f3; color: #e11d48; }
+.status-withdrawn { background: #f1f5f6; color: #7b8c91; }
+.status-removed { background: #f1f5f6; color: #7b8c91; }

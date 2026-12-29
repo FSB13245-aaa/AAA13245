@@ -1,0 +1,96 @@
+<view class="page-wrap">
+  <view wx:if="{{!checked}}" class="empty-box">正在校验管理员身份…</view>
+
+  <block wx:elif="{{!isAdmin}}">
+    <view class="card">
+      <view class="strong" style="font-size:32rpx">管理员权限激活</view>
+      <view class="muted" style="margin-top:14rpx;line-height:1.8">管理员拥有入驻申请审核（通过 / 驳回）与陪诊师删除、下架权限，校验在云端完成，普通用户无法越权操作。</view>
+      <view class="divider"></view>
+      <label class="form-label">管理员激活码</label>
+      <input class="input" placeholder="请输入管理员激活码" value="{{code}}" bindinput="onCodeInput" />
+      <button class="btn gradient block mt16 {{activating ? 'disabled' : ''}}" bindtap="activate">激活管理员权限</button>
+      <view class="muted" style="margin-top:20rpx;line-height:1.7">激活码见《安心陪诊-发布说明.md》或项目 README；激活后本账号即成为平台管理员。</view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="admin-hero">
+      <view class="between">
+        <view>
+          <view class="admin-kicker">安心陪诊 · 平台管理</view>
+          <view class="strong" style="font-size:36rpx;color:#ffffff;margin-top:8rpx">管理员中心</view>
+        </view>
+        <view class="admin-badge">管理员</view>
+      </view>
+      <view class="admin-stats">
+        <view class="admin-stat"><text class="admin-stat-num">{{stats.pending}}</text><text>待审核</text></view>
+        <view class="admin-stat"><text class="admin-stat-num">{{stats.visible}}</text><text>在架陪诊师</text></view>
+        <view class="admin-stat"><text class="admin-stat-num">{{stats.approved}}</text><text>已通过</text></view>
+        <view class="admin-stat"><text class="admin-stat-num">{{stats.removed}}</text><text>已下架</text></view>
+      </view>
+    </view>
+
+    <view class="admin-tabs">
+      <button class="admin-tab {{tab === 'reviews' ? 'active' : ''}}" data-tab="reviews" bindtap="switchTab">入驻审核 ({{registrations.length}})</button>
+      <button class="admin-tab {{tab === 'companions' ? 'active' : ''}}" data-tab="companions" bindtap="switchTab">陪诊师管理 ({{companions.length}})</button>
+    </view>
+
+    <block wx:if="{{tab === 'reviews'}}">
+      <scroll-view scroll-x class="chips">
+        <view class="chip {{statusFilter === item.key ? 'active' : ''}}" wx:for="{{statusFilters}}" wx:key="key" data-value="{{item.key}}" bindtap="pickStatus">{{item.label}}</view>
+      </scroll-view>
+
+      <view class="card admin-item" wx:for="{{registrations}}" wx:for-item="item"
+            wx:if="{{statusFilter === 'all' || statusFilter === item.status}}" wx:key="id">
+        <view class="between">
+          <view class="row gap12">
+            <view class="avatar" style="width:72rpx;height:72rpx;font-size:28rpx;background:#0d9488">{{item.avatarText}}</view>
+            <view>
+              <view class="strong" style="font-size:30rpx">{{item.name}}</view>
+              <view class="muted" style="margin-top:6rpx">{{item.maskedPhone}} · {{item.createdAt}}</view>
+            </view>
+          </view>
+          <text class="status-pill status-{{item.status}}">{{item.statusText}}</text>
+        </view>
+        <view class="divider"></view>
+        <view class="muted">编号：{{item.id}}</view>
+        <view class="muted" style="margin-top:8rpx">资质：{{item.qualification}} · {{item.years}}年 · ¥{{item.price}} 起</view>
+        <view class="muted" style="margin-top:8rpx">服务医院：{{item.hospitalText}}</view>
+        <view class="muted" style="margin-top:8rpx">擅长科室：{{item.deptText}} ｜ 服务：{{item.serviceText}}</view>
+        <view class="muted" style="margin-top:8rpx">证件核验：{{item.idCardMasked}}</view>
+        <view class="muted" style="margin-top:8rpx;line-height:1.6">介绍：{{item.intro}}</view>
+        <view wx:if="{{item.reviewNote}}" class="muted" style="margin-top:8rpx;color:#dc2626">审核意见：{{item.reviewNote}}</view>
+        <view class="row gap12" style="margin-top:24rpx;flex-wrap:wrap">
+          <button wx:if="{{item.canApprove}}" class="btn sm gradient" data-id="{{item.id}}" bindtap="approve">审核通过并上架</button>
+          <button wx:if="{{item.canReject}}" class="btn sm warn" data-id="{{item.id}}" bindtap="reject">驳回申请</button>
+          <button wx:if="{{item.companionId}}" class="btn sm line" data-id="{{item.companionId}}" bindtap="viewCompanion">查看主页</button>
+          <button wx:if="{{item.companionId}}" class="btn sm warn" data-id="{{item.companionId}}" data-name="{{item.name}}" bindtap="deleteCompanion">删除陪诊师</button>
+        </view>
+      </view>
+      <view wx:if="{{registrations.length === 0}}" class="empty-box">暂无入驻申请</view>
+    </block>
+
+    <block wx:else>
+      <view class="card admin-item" wx:for="{{companions}}" wx:key="id">
+        <view class="between">
+          <view class="row gap12">
+            <view class="avatar" style="width:72rpx;height:72rpx;font-size:28rpx;background:{{item.color}}">{{item.avatar}}</view>
+            <view>
+              <view class="strong" style="font-size:30rpx">{{item.name}} <text class="muted" style="font-weight:400">· ¥{{item.price}}</text></view>
+              <view class="muted" style="margin-top:6rpx">{{item.title}}</view>
+              <view class="muted" style="margin-top:6rpx">{{item.city}}</view>
+            </view>
+          </view>
+          <text class="status-pill {{item.hidden ? 'status-cancelled' : 'status-approve'}}">{{item.statusText}}</text>
+        </view>
+        <view class="divider"></view>
+        <view class="muted">来源：{{item.source}} ｜ 编号：{{item.id}}</view>
+        <view class="row gap12" style="margin-top:24rpx;flex-wrap:wrap">
+          <button wx:if="{{!item.hidden}}" class="btn sm line" data-id="{{item.id}}" bindtap="viewCompanion">查看主页</button>
+          <button wx:if="{{!item.hidden}}" class="btn sm warn" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="deleteCompanion">删除 / 下架</button>
+          <button wx:if="{{item.hidden}}" class="btn sm gradient" data-id="{{item.id}}" bindtap="restoreCompanion">恢复上架</button>
+        </view>
+      </view>
+    </block>
+  </block>
+</view>
