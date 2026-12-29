@@ -340,3 +340,7 @@ body {
 .login-notice { min-height: 18px; margin-top: 4px; font-size: 12px; color: #0d9488; line-height: 1.6; }
 .login-foot { margin-top: 16px; font-size: 11px; color: #8aa3a5; text-align: center; }
 .login-panel .btn:disabled { opacity: .55; cursor: not-allowed; }
+.login-divider { display: flex; align-items: center; gap: 10px; margin: 18px 0 14px; color: #9aafae; font-size: 11px; }
+.login-divider::before, .login-divider::after { content: ''; flex: 1; height: 1px; background: #e3eeec; }
+.login-oauth { padding: 12px; border-color: #b9dcd6; color: #0d7a70; font-weight: 700; background: #f4fbfa; }
+.login-oauth:hover { background: #e8f6f3; }

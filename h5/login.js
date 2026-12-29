@@ -1,4 +1,4 @@
-/* 安心陪诊 H5 · 云端登录门禁（邮箱验证码登录 / 注册） */
+/* 安心陪诊 H5 · 云端登录门禁（邮箱验证码 / WorkBuddy 账号登录） */
 (function () {
   var cloud = window.PZCloud;
   var pending = null;
@@ -34,6 +34,8 @@
         '<label class="form-label" style="margin-top:16px">验证码</label>' +
         '<input class="input" id="login-code" inputmode="numeric" autocomplete="one-time-code" placeholder="请输入邮箱收到的验证码" />' +
         '<button class="btn gradient block mt16" style="padding:13px" data-login="submit" id="login-submit">登录 / 注册</button>' +
+        '<div class="login-divider"><span>或</span></div>' +
+        '<button class="btn line block login-oauth" data-login="workbuddy" id="login-workbuddy">使用 WorkBuddy 登录</button>' +
         '<div class="login-error" id="login-error">' + esc(error || '') + '</div>' +
         '<div class="login-notice" id="login-notice">' + esc(notice || '') + '</div>' +
         '<div class="login-foot">邮箱验证码登录 · 新用户验证后自动注册，无需密码</div>' +
@@ -51,7 +53,7 @@
   }
 
   function busy(on) {
-    ['login-send', 'login-submit'].forEach(function (id) {
+    ['login-send', 'login-submit', 'login-workbuddy'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.disabled = !!on;
     });
@@ -122,11 +124,78 @@
     }
   }
 
+  /* WorkBuddy 账号登录：SDK 生成 PKCE 授权 URL，同 tab 跳转，业务参数与 hash 原样带回 */
+  async function signInWithWorkBuddy() {
+    if (!cloud) {
+      setText('login-error', window.PZCloudError || '云服务 SDK 加载失败，请刷新页面');
+      return;
+    }
+    setText('login-error', '');
+    setText('login-notice', '');
+    busy(true);
+    try {
+      var back = new URL(location.href);
+      back.pathname = '/';
+      ['code', 'state', 'provider'].forEach(function (k) { back.searchParams.delete(k); });
+      var res = await cloud.auth.signInWithOAuth({
+        provider: 'workbuddy',
+        redirectTo: back.toString(),
+      });
+      if (res.error) {
+        setText('login-error', res.error.message || '暂时无法使用 WorkBuddy 登录，请稍后重试');
+        busy(false);
+        return;
+      }
+      location.assign(res.data.url);
+    } catch (e) {
+      setText('login-error', (e && e.message) || '网络异常，请稍后重试');
+      busy(false);
+    }
+  }
+
+  /* 页面入口唯一的 OAuth 回调分发：必须在登录门禁之前执行 */
+  async function restoreAuth() {
+    if (!cloud) return { handled: false };
+    var url = new URL(location.href);
+    if (!url.searchParams.has('code') && !url.searchParams.has('error')) return { handled: false };
+
+    var provider = url.searchParams.get('provider');
+    if (provider !== 'workbuddy' && provider !== 'wechat') {
+      show('授权回调缺少有效的登录方式，请重新登录。');
+      return { handled: true, session: null };
+    }
+    var handler = provider === 'workbuddy'
+      ? cloud.auth.handleWorkBuddyCallback
+      : cloud.auth.handleWechatWebCallback;
+    if (typeof handler !== 'function') {
+      show('暂时无法使用此方式登录，请联系应用管理员。');
+      return { handled: true, session: null };
+    }
+    try {
+      var res = await handler.call(cloud.auth, location.href);
+      if (res.error) {
+        show(res.error.message || '授权登录失败，请重新登录');
+        return { handled: true, session: null };
+      }
+      if (res.data) {
+        ['code', 'state', 'provider'].forEach(function (k) { url.searchParams.delete(k); });
+        try { history.replaceState(null, '', url.pathname + url.search + url.hash); } catch (e) { /* 保留原地址 */ }
+        hide();
+        return { handled: true, session: res.data };
+      }
+      return { handled: false };
+    } catch (e) {
+      show((e && e.message) || '授权登录失败，请重新登录');
+      return { handled: true, session: null };
+    }
+  }
+
   document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-login]');
     if (!el) return;
     if (el.dataset.login === 'send') sendCode();
     if (el.dataset.login === 'submit') submitCode();
+    if (el.dataset.login === 'workbuddy') signInWithWorkBuddy();
   });
 
   async function ensureSession() {
@@ -159,6 +228,7 @@
   }
 
   window.PZLogin = {
+    restoreAuth: restoreAuth,
     ensureSession: ensureSession,
     signOut: signOut,
     show: show,

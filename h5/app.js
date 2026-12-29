@@ -81,7 +81,10 @@
   }
 
   async function boot() {
-    const session = await L.ensureSession();
+    // OAuth 回调必须先在同 tab 完成交换，再走登录门禁
+    const restored = await L.restoreAuth();
+    if (restored.handled && !restored.session) return;
+    const session = restored.session || await L.ensureSession();
     if (!session) return;
     state.ready = true;
     const err = await refreshCache();

@@ -1,6 +1,6 @@
 # 安心陪诊
 
-面向独自就医、老年慢病复诊、孕产产检及异地就医人群的就医陪伴信息服务应用。小程序端与 H5 网页端各自接入独立云应用环境（云数据库 + 邮箱验证码登录，按账号隔离数据），两端数据结构与业务逻辑一致、数据不互通。
+面向独自就医、老年慢病复诊、孕产产检及异地就医人群的就医陪伴信息服务应用。小程序端与 H5 网页端各自接入独立云应用环境（云数据库 + 登录认证，按账号隔离数据），两端数据结构与业务逻辑一致、数据不互通；小程序端支持邮箱验证码登录，H5 网页端额外支持 WorkBuddy 账号登录。
 
 ## 目录结构
 
@@ -11,7 +11,7 @@
 | `miniprogram/utils/store.js` | 云端异步数据层（订单、就诊人、报告、资料、收藏、入驻申请、上架陪诊师） |
 | `miniprogram/components/login-panel/` | 邮箱验证码登录组件 |
 | `h5/cloud.js` | H5 云客户端初始化（CDN SDK + 独立 web 应用 publicConfig） |
-| `h5/login.js` | H5 邮箱验证码登录门禁与退出登录 |
+| `h5/login.js` | H5 邮箱验证码登录门禁、WorkBuddy 账号登录与 OAuth 回调分发、退出登录 |
 | `h5/store.js` | H5 云端异步数据层（与小程序同构） |
 | `h5/` | 网页端纯 HTML 应用，与小程序共用同一数据结构与业务逻辑 |
 | `安心陪诊-发布说明.md` | 应用信息、功能清单、数据权限说明、合规提示与测试情况 |
@@ -19,7 +19,7 @@
 ## 本地运行
 
 - **微信小程序**：使用微信开发者工具导入 `miniprogram/` 目录，需先完成 npm 构建；首次打开使用邮箱验证码登录，登录后数据保存在云端。
-- **H5**：以静态站点方式托管 `h5/`（发布链接见应用面板），使用云端分配的 HTTPS 域名访问；`file://` 或 localhost 因 Origin 精确匹配限制无法调用云服务。首次打开需用邮箱验证码登录，登录后数据保存在 H5 独立云环境。
+- **H5**：以静态站点方式托管 `h5/`（发布链接见应用面板），使用云端分配的 HTTPS 域名访问；`file://` 或 localhost 因 Origin 精确匹配限制无法调用云服务。首次打开可用邮箱验证码或「使用 WorkBuddy 登录」授权登录，登录后数据保存在 H5 独立云环境；WorkBuddy 账号登录的 OAuth 回调只支持已发布的 HTTPS 根域名，同 tab 完成 PKCE 交换后自动清理 `code`/`state`/`provider` 并保留业务参数。
 
 ## 功能概览
 
@@ -55,7 +55,7 @@
 | `pz_admins` | 管理员名单 | 仅本人可读；仅通过 `claim_pz_admin` 激活 |
 | `pz_hidden_companions` | 已下架的系统预置陪诊师 | 登录用户可读；仅管理员函数可写入 |
 
-- 登录方式：邮箱验证码登录/注册（无密码）；未登录时无法读写受保护数据。
+- 登录方式：邮箱验证码登录/注册（无密码），H5 网页端另支持「WorkBuddy 账号登录」（OAuth Relay + PKCE，会话由同 tab 的 `sessionStorage` 校验）；两种方式的会话共用同一套数据面鉴权，未登录时无法读写受保护数据。
 - 所有表启用行级安全（RLS），归属由服务端 `DEFAULT auth.uid()` 与 `WITH CHECK (owner_id = auth.uid())` 强制约束，客户端不提交 `owner_id`。
 - 管理员权限由服务端函数 `is_pz_admin()` 判定；`claim_pz_admin`、`admin_approve_registration`、`admin_reject_registration`、`admin_delete_companion`、`admin_restore_companion` 均为 `SECURITY DEFINER` 并校验管理员身份，非管理员调用直接报错。
 - 身份证号仅保存脱敏展示值，不落库原文。
