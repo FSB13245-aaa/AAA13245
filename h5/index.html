@@ -23,9 +23,9 @@
     <div class="modal-mask" id="modal" hidden></div>
   </div>
   <div class="side-note" id="side-note">
-    <div class="side-badge">H5 交互原型</div>
+    <div class="side-badge">H5 云端版</div>
     <h1>安心陪诊</h1>
-    <p>专业就医陪伴服务 App · 移动端完整交互演示</p>
+    <p>专业就医陪伴服务 · 网页端云端同步</p>
     <ul>
       <li>找陪诊师：科室 / 服务 / 评分筛选与收藏</li>
       <li>在线预约：医院、时段、就诊人、费用明细</li>
@@ -34,8 +34,11 @@
       <li>陪诊师入驻：实名注册申请与管理员审核上架、删除闭环</li>
       <li>多地三甲医院：重庆、广州、成都、贵州（贵阳 / 遵义）共 36 家，按城市分组选择</li>
     </ul>
-    <div class="side-tip">数据保存在本机浏览器，可随时在「我的」中重置演示数据。</div>
+    <div class="side-tip">登录后数据保存在云端并按账号隔离；可在「我的」中退出登录或重置我的云端数据。</div>
   </div>
+  <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+  <script src="cloud.js"></script>
+  <script src="login.js"></script>
   <script src="data.js"></script>
   <script src="store.js"></script>
   <script src="app.js"></script>

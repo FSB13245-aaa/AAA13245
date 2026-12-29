@@ -1,6 +1,7 @@
 (function () {
   const D = window.PZData;
   const S = window.PZStore;
+  const L = window.PZLogin;
   const content = document.getElementById('content');
   const appbar = document.getElementById('appbar');
   const tabbar = document.getElementById('tabbar');
@@ -38,7 +39,56 @@
     adminTab: 'reviews',
     adminStatus: 'all',
     adminCode: '',
+    cache: {
+      companions: [], allCompanions: [], orders: [], patients: [], reports: [],
+      favorites: [], profile: { nickname: '安心用户', member: '健康守护会员', phone: '' },
+      registrations: [], myRegistrations: [], hiddenIds: [], admin: false,
+    },
+    ready: false,
   };
+
+  function storeError(e) {
+    if (!e) return '云服务暂时不可用';
+    return typeof e === 'string' ? e : (e.message || '云服务暂时不可用');
+  }
+
+  function applyCache(key, res) {
+    if (res && !res.error && res.data != null) state.cache[key] = res.data;
+    return res;
+  }
+
+  async function refreshCache() {
+    const results = await Promise.all([
+      S.getCompanions(), S.getCompanions({ includeHidden: true }), S.getOrders(),
+      S.getPatients(), S.getReports(), state.cache.favorites, state.cache.profile,
+      S.getRegistrations(), S.getMyRegistrations(), state.cache.hiddenIds, state.cache.admin,
+    ]);
+    const keys = ['companions', 'allCompanions', 'orders', 'patients', 'reports',
+      'favorites', 'profile', 'registrations', 'myRegistrations', 'hiddenIds', 'admin'];
+    let firstError = '';
+    results.forEach((r, i) => {
+      applyCache(keys[i], r);
+      if (r && r.error && !firstError) firstError = storeError(r.error);
+    });
+    return firstError;
+  }
+
+  async function reload(message) {
+    const err = await refreshCache();
+    if (message) toast(message);
+    else if (err) toast(err);
+    render();
+  }
+
+  async function boot() {
+    const session = await L.ensureSession();
+    if (!session) return;
+    state.ready = true;
+    const err = await refreshCache();
+    if (err) toast(err);
+    render();
+  }
+  L.onSignedIn = boot;
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -104,7 +154,7 @@
   }
 
   /* ---------- helpers ---------- */
-  function allCompanions() { return S.getCompanions().data || []; }
+  function allCompanions() { return state.cache.companions; }
   function companionById(id) { return allCompanions().find(c => c.id === id); }
   function hospitalOptionsHtml(selected) {
     return D.HOSPITAL_GROUPS.map(g =>
@@ -160,9 +210,9 @@
 
   /* ---------- pages ---------- */
   function renderHome() {
-    const orders = S.getOrders().data || [];
+    const orders = state.cache.orders;
     const next = orders.filter(o => o.status === 'pending' || o.status === 'active').sort((a, b) => a.date.localeCompare(b.date))[0];
-    const fav = S.getFavorites();
+    const fav = state.cache.favorites;
     const picks = allCompanions().slice(0, 3);
 
     const quick = [
@@ -208,7 +258,7 @@
       const k = f.keyword.toLowerCase();
       list = list.filter(c => (c.name + c.title + c.intro + c.tags.join('') + c.city).toLowerCase().indexOf(k) >= 0);
     }
-    if (f.favoritesOnly) list = list.filter(c => S.getFavorites().indexOf(c.id) >= 0);
+    if (f.favoritesOnly) list = list.filter(c => state.cache.favorites.indexOf(c.id) >= 0);
     if (f.sort === 'rating') list.sort((a, b) => b.rating - a.rating || b.visits - a.visits);
     if (f.sort === 'price') list.sort((a, b) => a.price - b.price);
     if (f.sort === 'visits') list.sort((a, b) => b.visits - a.visits);
@@ -217,7 +267,7 @@
 
   function renderCompanionList() {
     const list = filteredCompanions();
-    const fav = S.getFavorites();
+    const fav = state.cache.favorites;
     if (!list.length) return '<div class="empty"><span class="emoji">🔍</span>没有符合条件的陪诊师<br/><span class="muted">试试调整筛选条件</span></div>';
     return list.map(c => compCard(c, fav)).join('');
   }
@@ -248,7 +298,7 @@
   function renderCompanionDetail() {
     const c = companionById(state.params.id);
     if (!c) return '<div class="empty">陪诊师不存在</div>';
-    const fav = S.getFavorites().indexOf(c.id) >= 0;
+    const fav = state.cache.favorites.indexOf(c.id) >= 0;
     return '' +
       '<div class="card">' +
         '<div class="row gap12">' +
@@ -285,7 +335,7 @@
     const preset = state.booking || {};
     const companionId = params.companionId || preset.companionId || '';
     const serviceKey = params.serviceKey || preset.serviceKey || 'half_day';
-    const patients = S.getPatients().data || [];
+    const patients = state.cache.patients;
     state.booking = {
       companionId: companionId,
       serviceKey: serviceKey,
@@ -303,7 +353,7 @@
     const b = state.booking;
     const c = companionById(b.companionId);
     const svc = D.SERVICE_TYPES.find(s => s.key === b.serviceKey) || D.SERVICE_TYPES[0];
-    const patients = S.getPatients().data || [];
+    const patients = state.cache.patients;
     const dates = S.dateOptions(7);
     const price = c ? S.calcPrice(c, b.serviceKey) : 0;
 
@@ -344,7 +394,7 @@
         '<div class="between mt12"><span class="muted">服务加项 / 减免</span><span>' + (svc.extra >= 0 ? '+' : '') + svc.extra + ' 元</span></div>' +
         '<div class="divider"></div>' +
         '<div class="between"><span class="strong">预计费用</span><span class="price" id="price-val" style="font-size:20px"><small>¥</small>' + price + '</span></div>' +
-        '<div class="muted" style="margin-top:8px">演示模式：提交后生成本地订单，不产生真实扣款。</div>' +
+        '<div class="muted" style="margin-top:8px">提交后生成云端订单，演示版不产生真实扣款。</div>' +
       '</div>' +
       '<button class="btn gradient block mt16" style="padding:14px" data-action="submit-booking">确认预约 · ¥' + price + '</button>';
   }
@@ -354,7 +404,7 @@
       { key: 'all', text: '全部' }, { key: 'pending', text: '待服务' },
       { key: 'active', text: '服务中' }, { key: 'done', text: '已完成' }, { key: 'cancelled', text: '已取消' },
     ];
-    const all = S.getOrders().data || [];
+    const all = state.cache.orders;
     const list = state.ordersTab === 'all' ? all : all.filter(o => o.status === state.ordersTab);
     return '' +
       '<div class="chips" style="margin-bottom:4px">' + tabs.map(t => {
@@ -366,7 +416,7 @@
   }
 
   function renderOrderDetail() {
-    const o = S.getOrder(state.params.id).data;
+    const o = state.cache.orders.find(o => o.id === state.params.id);
     if (!o) return '<div class="empty">订单不存在</div>';
     let actions = '';
     if (o.status === 'pending') {
@@ -404,8 +454,8 @@
   }
 
   function renderPatients() {
-    const patients = S.getPatients().data || [];
-    const reports = S.getReports().data || [];
+    const patients = state.cache.patients;
+    const reports = state.cache.reports;
     return '' +
       '<div class="section-head"><h2>就诊人档案</h2><button class="more" data-action="add-patient">+ 新增就诊人</button></div>' +
       (patients.length ? patients.map(p => '<div class="card mt12">' +
@@ -443,7 +493,7 @@
 
   function renderCompanionRegister() {
     const r = state.registration;
-    const regs = S.getRegistrations().data || [];
+    const regs = state.cache.myRegistrations;
     const companions = allCompanions();
     const tabs = '<div class="reg-tabs">' +
       '<button class="reg-tab ' + (state.regTab === 'form' ? 'active' : '') + '" data-action="reg-tab" data-value="form">入驻申请</button>' +
@@ -528,27 +578,28 @@
         '<span class="muted" style="line-height:1.7">我已阅读并同意《陪诊师入驻服务承诺》：实名信息真实有效、不从事医疗诊断、保护就诊人隐私，并遵守平台服务规范。</span>' +
       '</div>' +
       '<button class="btn gradient block mt16" style="padding:14px" data-action="reg-submit">提交入驻申请</button>' +
-      '<div class="muted" style="text-align:center;margin-top:14px">H5 演示版资料仅保存在本机浏览器；小程序端已接入云端</div>';
+      '<div class="muted" style="text-align:center;margin-top:14px">实名资料脱敏后保存在云端，仅您与管理员可见</div>';
   }
 
   function renderProfile() {
-    const p = S.getProfile();
-    const orders = S.getOrders().data || [];
-    const patients = S.getPatients().data || [];
-    const fav = S.getFavorites();
-    const regs = S.getRegistrations().data || [];
+    const p = state.cache.profile;
+    const orders = state.cache.orders;
+    const patients = state.cache.patients;
+    const fav = state.cache.favorites;
+    const regs = state.cache.myRegistrations;
     const menu = [
       { icon: '📋', text: '我的订单', action: 'tab', arg: 'orders', extra: orders.length + ' 笔' },
       { icon: '👥', text: '就诊人与就诊资料', action: 'patients', extra: patients.length + ' 人' },
       { icon: '❤️', text: '我的收藏', action: 'my-fav', extra: fav.length + ' 位' },
       { icon: '🧑‍⚕️', text: '陪诊师入驻注册', action: 'go-register', extra: regs.length ? regs.length + ' 条申请' : '申请入驻' },
-      { icon: '🛡️', text: '管理员中心', action: 'go-admin', extra: S.isAdmin() ? '审核 / 下架' : '激活入口' },
+      { icon: '🛡️', text: '管理员中心', action: 'go-admin', extra: state.cache.admin ? '审核 / 下架' : '激活入口' },
       { icon: '📄', text: '服务保障与说明', action: 'guarantee', extra: '' },
+      { icon: '↩️', text: '退出登录', action: 'sign-out', extra: '' },
     ];
     return '' +
       '<div class="profile-head">' +
         '<div class="p-avatar">' + esc(p.nickname.charAt(0)) + '</div>' +
-        '<div style="flex:1"><b>' + esc(p.nickname) + (S.isAdmin() ? ' <span class="tag" style="background:rgba(255,255,255,.22);color:#fff">管理员</span>' : '') + '</b><p>' + esc(p.member) + ' · ' + esc(p.phone) + '</p></div>' +
+        '<div style="flex:1"><b>' + esc(p.nickname) + (state.cache.admin ? ' <span class="tag" style="background:rgba(255,255,255,.22);color:#fff">管理员</span>' : '') + '</b><p>' + esc(p.member) + ' · ' + esc(p.phone) + '</p></div>' +
         '<button class="btn sm" style="background:rgba(255,255,255,.22)" data-action="edit-profile">编辑</button>' +
       '</div>' +
       '<div class="card mt12" style="display:grid;grid-template-columns:repeat(3,1fr);text-align:center">' +
@@ -561,15 +612,15 @@
         '<span class="m-icon">' + m.icon + '</span><span>' + m.text + '</span>' +
         '<span class="muted" style="margin-left:auto;margin-right:6px">' + m.extra + '</span>' + ICON.arrow + '</button>'
       ).join('') + '</div>' +
-      '<button class="btn line block mt16" data-action="reset-demo">重置演示数据</button>' +
-      '<div class="muted" style="text-align:center;margin-top:14px">安心陪诊 · H5 演示版 v1.3</div>';
+      '<button class="btn line block mt16" data-action="reset-demo">重置我的云端数据</button>' +
+      '<div class="muted" style="text-align:center;margin-top:14px">安心陪诊 · H5 云端版 v1.4</div>';
   }
 
   function renderAdmin() {
-    if (!S.isAdmin()) {
+    if (!state.cache.admin) {
       return '<div class="card mt12">' +
         '<div class="strong" style="font-size:15px">管理员权限激活</div>' +
-        '<div class="muted" style="margin-top:8px;line-height:1.7">管理员拥有入驻申请审核（通过 / 驳回）与陪诊师删除、下架权限。H5 演示版在本地校验激活码，小程序端由云端校验。</div>' +
+        '<div class="muted" style="margin-top:8px;line-height:1.7">管理员拥有入驻申请审核（通过 / 驳回）与陪诊师删除、下架权限。激活码由云端校验并写入管理员名单，非管理员调用审核接口会被拒绝。</div>' +
         '<div class="divider"></div>' +
         '<label class="form-label">管理员激活码</label>' +
         '<input class="input" id="admin-code" placeholder="请输入管理员激活码" value="' + esc(state.adminCode) + '" />' +
@@ -577,10 +628,10 @@
         '<div class="muted" style="margin-top:14px;line-height:1.7">激活码见《安心陪诊-发布说明.md》或项目 README。</div>' +
         '</div>';
     }
-    const regs = S.getRegistrations().data || [];
-    const all = S.getCompanions({ includeHidden: true }).data || [];
-    const visible = S.getCompanions().data || [];
-    const hiddenIds = S.getHiddenCompanionIds();
+    const regs = state.cache.registrations;
+    const all = state.cache.allCompanions;
+    const visible = state.cache.companions;
+    const hiddenIds = state.cache.hiddenIds;
     const visibleIds = visible.map(c => c.id);
     const byId = {};
     all.forEach(c => { byId[c.id] = c; });
@@ -680,11 +731,10 @@
     'book-quick'(el) { go('booking', { serviceKey: el.dataset.service || 'half_day' }); },
     'book-with'(el) { go('booking', { companionId: el.dataset.id }); },
     'comp-detail'(el) { go('companion-detail', { id: el.dataset.id }); },
-    fav(el) {
-      const id = el.dataset.id;
-      S.toggleFavorite(id);
-      toast('已更新收藏');
-      render();
+    async fav(el) {
+      const res = await S.toggleFavorite(el.dataset.id);
+      if (res.error) { toast(storeError(res.error)); return; }
+      await reload('已更新收藏');
     },
     filter(el) { state.filter[el.dataset.field] = el.dataset.value; render(); },
     sort() {
@@ -700,36 +750,37 @@
     },
     'orders-tab'(el) { state.ordersTab = el.dataset.value; render(); },
     'order-detail'(el) { go('order-detail', { id: el.dataset.id }); },
-    'advance-order'(el) {
-      const o = S.getOrder(el.dataset.id).data;
+    async 'advance-order'(el) {
+      const o = state.cache.orders.find(x => x.id === el.dataset.id);
       if (!o) return;
       const next = o.status === 'pending' ? 'active' : o.status === 'active' ? 'done' : null;
       if (!next) return;
-      S.setOrderStatus(o.id, next);
-      toast(next === 'active' ? '已开始服务，进度已更新' : '服务已完成，感谢使用');
-      render();
+      const res = await S.setOrderStatus(o.id, next);
+      if (res.error) { toast(storeError(res.error)); return; }
+      await reload(next === 'active' ? '已开始服务，进度已更新' : '服务已完成，感谢使用');
     },
     'cancel-order'(el) {
-      showModal('<h3>确认取消订单？</h3><div class="muted" style="line-height:1.7">取消后本次预约将失效，演示数据可随时在「我的」中重置。</div>' +
+      showModal('<h3>确认取消订单？</h3><div class="muted" style="line-height:1.7">取消后本次预约将失效，订单状态保存在云端。</div>' +
         '<div class="modal-actions"><button class="btn line" data-action="close-modal">再想想</button>' +
         '<button class="btn warn" data-action="confirm-cancel" data-id="' + el.dataset.id + '">确认取消</button></div>');
     },
-    'confirm-cancel'(el) {
-      S.setOrderStatus(el.dataset.id, 'cancelled');
+    async 'confirm-cancel'(el) {
+      const res = await S.setOrderStatus(el.dataset.id, 'cancelled');
+      if (res.error) { toast(storeError(res.error)); return; }
       hideModal();
-      toast('订单已取消');
-      render();
+      await reload('订单已取消');
     },
     contact() { toast('已为您接通在线客服，陪诊师将尽快联系您'); },
-    'submit-booking'() {
+    async 'submit-booking'() {
       const b = state.booking;
       if (!b.hospital || !b.department || !b.date || !b.slot || !b.patientName) {
         b.error = '请完整选择就诊信息后再提交';
         render();
         return;
       }
-      const res = S.createOrder(b);
-      if (res.error) { b.error = res.error; render(); return; }
+      const res = await S.createOrder(b);
+      if (res.error) { b.error = storeError(res.error); render(); return; }
+      await refreshCache();
       state.booking = null;
       toast('预约成功，陪诊师即将确认');
       go('order-detail', { id: res.data.id });
@@ -746,18 +797,20 @@
         '<div class="modal-actions"><button class="btn gradient" data-action="close-modal">我知道了</button></div>');
     },
     'edit-profile'() {
-      const p = S.getProfile();
+      const p = state.cache.profile;
       showModal('<h3>编辑资料</h3><label class="form-label">昵称</label><input class="input" id="nick-input" maxlength="16" value="' + esc(p.nickname) + '" />' +
         '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
         '<button class="btn gradient" data-action="save-profile">保存</button></div>');
       setTimeout(() => { const i = document.getElementById('nick-input'); if (i) i.focus(); }, 20);
     },
-    'save-profile'() {
+    async 'save-profile'() {
       const i = document.getElementById('nick-input');
       const name = i ? i.value.trim() : '';
       if (!name) { toast('昵称不能为空'); return; }
-      const p = S.getProfile(); p.nickname = name; S.setProfile(p);
-      hideModal(); toast('资料已更新'); render();
+      const p = Object.assign({}, state.cache.profile, { nickname: name });
+      const res = await S.setProfile(p);
+      if (res.error) { toast(storeError(res.error)); return; }
+      hideModal(); await reload('资料已更新');
     },
     'add-patient'() {
       showModal('<h3>新增就诊人</h3>' +
@@ -770,20 +823,21 @@
         '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
         '<button class="btn gradient" data-action="save-patient">保存</button></div>');
     },
-    'save-patient'() {
+    async 'save-patient'() {
       const name = (document.getElementById('pt-name') || {}).value || '';
       if (!name.trim()) { toast('请输入就诊人姓名'); return; }
-      S.addPatient({
+      const res = await S.addPatient({
         name, gender: document.getElementById('pt-gender').value,
         age: document.getElementById('pt-age').value,
         relation: document.getElementById('pt-relation').value,
         history: document.getElementById('pt-history').value,
         allergy: document.getElementById('pt-allergy').value,
       });
-      hideModal(); toast('就诊人已添加'); render();
+      if (res.error) { toast(storeError(res.error)); return; }
+      hideModal(); await reload('就诊人已添加');
     },
     'add-report'() {
-      const patients = S.getPatients().data || [];
+      const patients = state.cache.patients;
       showModal('<h3>记录就诊资料</h3>' +
         '<label class="form-label">资料标题 <span class="req">*</span></label><input class="input" id="rp-title" placeholder="如：门诊病历 / 血常规报告" />' +
         '<label class="form-label">就诊人</label><select class="select" id="rp-patient">' + patients.map(p => '<option>' + esc(p.name) + '</option>').join('') + '</select>' +
@@ -792,23 +846,30 @@
         '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
         '<button class="btn gradient" data-action="save-report">保存</button></div>');
     },
-    'save-report'() {
+    async 'save-report'() {
       const title = (document.getElementById('rp-title') || {}).value || '';
       if (!title.trim()) { toast('请输入资料标题'); return; }
-      S.addReport({
+      const res = await S.addReport({
         title,
         patient: document.getElementById('rp-patient').value,
         hospital: document.getElementById('rp-hospital').value,
         note: document.getElementById('rp-note').value,
       });
-      hideModal(); toast('资料已保存'); render();
+      if (res.error) { toast(storeError(res.error)); return; }
+      hideModal(); await reload('资料已保存');
     },
     'reset-demo'() {
-      showModal('<h3>重置演示数据？</h3><div class="muted" style="line-height:1.7">将恢复初始订单、就诊人与资料记录，便于重新体验完整流程。</div>' +
+      showModal('<h3>重置我的云端数据？</h3><div class="muted" style="line-height:1.7">将清空当前账号的云端订单、就诊人、资料、收藏与入驻申请；此操作不可恢复。</div>' +
         '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
         '<button class="btn warn" data-action="confirm-reset">确认重置</button></div>');
     },
-    'confirm-reset'() { S.resetDemo(); state.booking = null; state.registration = null; hideModal(); toast('演示数据已重置'); go('home'); },
+    async 'confirm-reset'() {
+      const res = await S.resetDemo();
+      if (res.error) { toast(storeError(res.error)); return; }
+      state.booking = null; state.registration = null; hideModal();
+      await reload('云端数据已重置');
+      go('home');
+    },
     'close-modal'() { hideModal(); },
     'go-register'() { go('companion-register', { from: state.route }); },
     'reg-tab'(el) { state.regTab = el.dataset.value; render(); },
@@ -826,36 +887,32 @@
       state.registration.error = '';
       render();
     },
-    'reg-submit'() {
+    async 'reg-submit'() {
       const r = state.registration;
-      const res = S.submitCompanionRegistration(r);
-      if (res.error) { r.error = res.error; render(); return; }
+      const res = await S.submitCompanionRegistration(r);
+      if (res.error) { r.error = storeError(res.error); render(); return; }
       initRegistration({ from: state.regFrom });
       state.regTab = 'mine';
-      toast('申请已提交，等待审核');
-      render();
+      await reload('申请已提交，等待审核');
     },
-    'reg-withdraw'(el) {
-      const res = S.withdrawRegistration(el.dataset.id);
-      if (res.error) { toast(res.error); return; }
-      toast('已撤回申请');
-      render();
+    async 'reg-withdraw'(el) {
+      const res = await S.withdrawRegistration(el.dataset.id);
+      if (res.error) { toast(storeError(res.error)); return; }
+      await reload('已撤回申请');
     },
     'go-admin'() { go('admin'); },
     'admin-tab'(el) { state.adminTab = el.dataset.value; render(); },
     'admin-status'(el) { state.adminStatus = el.dataset.value; render(); },
-    'admin-activate'() {
-      const res = S.claimAdmin(state.adminCode);
-      if (res.error) { toast(res.error); return; }
+    async 'admin-activate'() {
+      const res = await S.claimAdmin(state.adminCode);
+      if (res.error) { toast(storeError(res.error)); return; }
       state.adminCode = '';
-      toast('管理员权限已激活');
-      render();
+      await reload('管理员权限已激活');
     },
-    'admin-approve'(el) {
-      const res = S.approveRegistration(el.dataset.id);
-      if (res.error) { toast(res.error); return; }
-      toast('审核通过，已上架到找陪诊师');
-      render();
+    async 'admin-approve'(el) {
+      const res = await S.approveRegistration(el.dataset.id);
+      if (res.error) { toast(storeError(res.error)); return; }
+      await reload('审核通过，已上架到找陪诊师');
     },
     'admin-reject'(el) {
       showModal('<h3>驳回入驻申请</h3>' +
@@ -863,30 +920,37 @@
         '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
         '<button class="btn warn" data-action="confirm-reject" data-id="' + esc(el.dataset.id) + '">确认驳回</button></div>');
     },
-    'confirm-reject'(el) {
+    async 'confirm-reject'(el) {
       const reason = (document.getElementById('admin-reject-reason') || {}).value || '';
-      const res = S.rejectRegistration(el.dataset.id, reason);
-      if (res.error) { toast(res.error); return; }
+      const res = await S.rejectRegistration(el.dataset.id, reason);
+      if (res.error) { toast(storeError(res.error)); return; }
       hideModal();
-      toast('已驳回申请');
-      render();
+      await reload('已驳回申请');
     },
     'admin-delete'(el) {
       showModal('<h3>删除陪诊师</h3><div class="muted" style="line-height:1.7">确认从「找陪诊师」移除「' + esc(el.dataset.name || '该陪诊师') + '」？入驻陪诊师将同步下架对应申请，系统预置陪诊师可恢复。</div>' +
         '<div class="modal-actions"><button class="btn line" data-action="close-modal">取消</button>' +
         '<button class="btn warn" data-action="confirm-delete" data-id="' + esc(el.dataset.id) + '">确认删除</button></div>');
     },
-    'confirm-delete'(el) {
-      const res = S.deleteCompanion(el.dataset.id);
-      if (res.error) { toast(res.error); return; }
+    async 'confirm-delete'(el) {
+      const res = await S.deleteCompanion(el.dataset.id);
+      if (res.error) { toast(storeError(res.error)); return; }
       hideModal();
-      toast('已删除陪诊师');
-      render();
+      await reload('已删除陪诊师');
     },
-    'admin-restore'(el) {
-      const res = S.restoreCompanion(el.dataset.id);
-      if (res.error) { toast(res.error); return; }
-      toast('已恢复上架');
+    async 'admin-restore'(el) {
+      const res = await S.restoreCompanion(el.dataset.id);
+      if (res.error) { toast(storeError(res.error)); return; }
+      await reload('已恢复上架');
+    },
+    async 'sign-out'() {
+      await L.signOut();
+      state.cache = {
+        companions: [], allCompanions: [], orders: [], patients: [], reports: [],
+        favorites: [], profile: { nickname: '安心用户', member: '健康守护会员', phone: '' },
+        registrations: [], myRegistrations: [], hiddenIds: [], admin: false,
+      };
+      state.ready = false;
       render();
     },
   };
@@ -902,7 +966,7 @@
     // card-level action should not trigger when inner button handles itself
     if (el.dataset.action === 'comp-detail' && e.target.closest('[data-action="fav"]')) return;
     if (el.dataset.action === 'order-detail' && e.target.closest('[data-action="cancel-order"],[data-action="advance-order"]')) return;
-    fn(el);
+    Promise.resolve(fn(el)).catch(e => toast(storeError(e)));
   });
 
   document.addEventListener('input', function (e) {
@@ -938,5 +1002,5 @@
   }
   updateClock();
   setInterval(updateClock, 30000);
-  render();
+  boot();
 })();
